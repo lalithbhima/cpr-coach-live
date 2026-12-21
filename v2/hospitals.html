@@ -1,0 +1,22 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Nearby Hospitals</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
+<link rel="stylesheet" href="shell.css"><script src="data.js"></script><script src="shell.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<style>
+#map { height:230px; border-radius:24px; overflow:hidden; margin:6px 0 14px; border:1px solid rgba(255,255,255,.9); box-shadow:0 8px 24px rgba(120,80,110,.12); z-index:1; }
+.res .d { color:var(--mut); font-size:13px; font-weight:600; flex:none; } .badge { display:inline-block; background:var(--red); color:#fff; font-size:10px; font-weight:800; padding:2px 7px; border-radius:8px; vertical-align:2px; }
+#status { margin:8px 4px; font-size:14px; color:var(--mut); } #fallback { display:none; margin:6px 0 12px; }
+.crow { display:flex; align-items:center; gap:12px; padding:14px 16px; width:100%; color:#1c1c1e; font-weight:600; font-size:16px; } .crow svg { color:var(--red); }
+.nav { margin-bottom:0; } .nav h2 { margin:0; font-size:17px; }
+</style></head><body data-tab="more" data-kind="hospital">
+<div class="nav"><button class="circ" id="bk" aria-label="Back"></button><span class="navtitle">Nearby Hospitals</span><button class="circ" id="rf" aria-label="Refresh"></button></div>
+<h1 class="large" style="margin-top:6px">Nearby Hospitals</h1>
+<div id="map"></div>
+<button class="glass crow" id="c911"><span id="ph"></span> Call 911 Emergency</button>
+<div id="status"></div>
+<div id="fallback" class="glass card"><p class="small mut" style="margin:0 0 10px">Location isn't available. You can allow location for this app in iPhone Settings, or use an approximate location from your internet connection (this sends your IP address to ipapi.co).</p><button class="btn white" id="ip">Use approximate location</button></div>
+<div id="near"></div><div id="all"></div>
+<p class="disc">Finds emergency rooms near you. Results come live from OpenStreetMap contributors and may be incomplete. In an emergency call 911.</p>
+<div class="modal-bg" id="mod"><div class="modal"><h4>Call 911?</h4><p>Are you sure you want to call 911? Only use this for a real emergency.</p><div class="mb"><button id="no">No</button><button class="p" id="yes">Yes, Call</button></div></div></div>
+<script>$('bk').innerHTML=icon('back'); $('rf').innerHTML=icon('refresh'); $('rf').className='circ red'; $('ph').innerHTML=icon('phone');</script>
+<script src="places.js"></script></body></html>

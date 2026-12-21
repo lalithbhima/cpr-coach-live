@@ -1,0 +1,41 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>ChatCPR</title>
+<link rel="stylesheet" href="shell.css"><script src="data.js"></script><script src="shell.js"></script>
+<style>
+body { padding-bottom:calc(172px + env(safe-area-inset-bottom)); }
+.msg { max-width:86%; padding:12px 14px; border-radius:20px; margin:0 0 12px; font-size:16px; line-height:1.45; white-space:pre-wrap; }
+.msg.a { background:rgba(255,255,255,.82); border:1px solid rgba(255,255,255,.9); border-bottom-left-radius:6px; } .msg.u { background:var(--red); color:#fff; margin-left:auto; border-bottom-right-radius:6px; }
+.msg small { display:block; margin-top:5px; font-size:11px; opacity:.6; } .msg.a.err { color:var(--red); }
+.chips { display:flex; flex-wrap:wrap; gap:8px; margin:4px 0 12px; } .chips button { padding:10px 14px; border-radius:20px; background:rgba(255,255,255,.8); color:var(--red); font-size:14px; font-weight:600; border:1.5px solid rgba(255,59,48,.45); text-align:left; }
+.inbar { position:fixed; left:12px; right:12px; bottom:calc(86px + max(10px,env(safe-area-inset-bottom))); display:flex; gap:8px; align-items:center; padding:8px 8px 8px 16px; border-radius:30px; z-index:40; }
+.inbar input { flex:1; border:0; background:none; outline:none; font-size:16px; min-width:0; } .inbar button { width:40px; height:40px; border-radius:50%; color:var(--red); } .inbar button svg { width:40px; height:40px; } .inbar button:disabled { opacity:.35; }
+.top { display:flex; justify-content:space-between; align-items:center; } .top h1 { margin:16px 0 8px; }
+</style></head><body data-tab="chat">
+<div class="top"><h1 class="large">ChatCPR</h1><button class="pillbtn" id="clr">Clear</button></div>
+<div class="hero"><div class="ic" id="hi"></div><div><h2>ChatCPR</h2><p id="rdy"></p></div></div>
+<div id="thread"></div><div class="chips" id="chips"></div>
+<div class="inbar glass"><input id="q" placeholder="Ask about CPR…" autocomplete="off"><button id="snd" aria-label="Send" disabled></button></div>
+<script>
+var S=D.S; $('hi').innerHTML=icon('chat'); $('rdy').textContent=S.chatcpr_ready; $('snd').innerHTML=icon('up'); $('snd').firstChild.style.color='#ff3b30';
+var hist=[]; function tm(){ var d=new Date(); return d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}); }
+function add(cls,t){ var d=document.createElement('div'); d.className='msg '+cls; d.innerHTML=esc(t)+'<small>'+tm()+'</small>'; $('thread').appendChild(d); window.scrollTo(0,1e6); return d; }
+function welcome(){ $('thread').innerHTML=''; add('a',S.chatcpr_welcome); var h=''; [1,2,3,4].forEach(function(i){ h+='<button>'+esc(S['ai_suggest_'+i])+'</button>'; }); $('chips').innerHTML=h; }
+welcome();
+$('clr').onclick=function(){ hist=[]; welcome(); };
+$('chips').addEventListener('click',function(e){ if(e.target.tagName==='BUTTON'){ $('q').value=e.target.textContent; send(); } });
+$('q').oninput=function(){ $('snd').disabled=!$('q').value.trim(); }; $('q').onkeydown=function(e){ if(e.key==='Enter') send(); }; $('snd').onclick=send;
+function retrieve(q){ var toks=q.toLowerCase().replace(/[?,.]/g,' ').split(/\s+/).filter(function(w){return w.length>2;});
+  var sc=D.KB.map(function(c){ var tx=(c.topic+' '+c.content+' '+(c.keywords||[]).join(' ')).toLowerCase(), n=0; toks.forEach(function(t){ if(tx.indexOf(t)>=0) n++; }); return [n,c]; });
+  sc.sort(function(a,b){return b[0]-a[0];}); return sc.filter(function(x){return x[0]>0;}).slice(0,5).map(function(x){return '['+x[1].topic+']: '+x[1].content;}).join('\n'); }
+function clean(t){ return String(t||'').replace(/\*\*/g,'').replace(/__/g,'').replace(/`/g,'').replace(/^#+\s*/gm,'').trim(); }
+function send(){ var q=$('q').value.trim(); if(!q) return; $('q').value=''; $('snd').disabled=true; $('chips').innerHTML=''; add('u',q);
+  var key=store.get('or_key',''); if(!key){ add('a err','Add your OpenRouter key in More → Settings, then try again.'); return; }
+  var th=add('a',S.chatcpr_thinking); var lang=store.get('lang_name','English'); var sys=S.chatcpr_system_prompt+'\n\n'+(S.llm_reply_language||'Reply in %@.').replace('%@',lang);
+  var ctx=retrieve(q), um=(ctx?'CPR reference (ground answers in these facts):\n'+ctx+'\n':'')+'User: '+q;
+  var msgs=[{role:'system',content:sys}].concat(hist.slice(-8)).concat([{role:'user',content:um}]);
+  fetch('https://openrouter.ai/api/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key,'HTTP-Referer':'https://vision-cpr-coach.app','X-Title':'Vision CPR Coach ChatCPR'},body:JSON.stringify({model:'openrouter/free',messages:msgs,max_tokens:600,temperature:0.35})})
+  .then(function(r){ return r.json().then(function(j){ return {ok:r.ok,j:j}; }); })
+  .then(function(x){ var t=clean(x.j&&x.j.choices&&x.j.choices[0]&&x.j.choices[0].message&&x.j.choices[0].message.content);
+    if(!t){ th.className='msg a err'; th.innerHTML=esc((x.j&&x.j.error&&x.j.error.message)||S.chatcpr_empty_response)+'<small>'+tm()+'</small>'; return; }
+    hist.push({role:'user',content:q},{role:'assistant',content:t}); th.innerHTML=esc(t)+'<small>'+tm()+'</small>'; window.scrollTo(0,1e6); })
+  .catch(function(e){ th.className='msg a err'; th.innerHTML=esc('Network error: '+e.message)+'<small>'+tm()+'</small>'; }); }
+</script></body></html>

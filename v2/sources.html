@@ -1,0 +1,14 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Sources</title>
+<link rel="stylesheet" href="shell.css"><script src="data.js"></script><script src="shell.js"></script>
+<style>.card p { margin:0 0 8px; font-size:15px; line-height:1.5; } .card h3 { display:flex; align-items:center; gap:10px; } .card h3 svg { color:var(--red); }</style></head>
+<body data-notab>
+<div class="nav"><button class="circ" id="bk" aria-label="Back"></button><span class="navtitle">Training Data &amp; Sources</span><span style="width:46px"></span></div>
+<h1 class="large" style="margin-top:6px">Training Data &amp; Sources</h1>
+<div class="hero"><div class="ic" id="hi"></div><div><h2>CPR Training Data</h2><p>Where the guidance comes from</p></div></div>
+<div class="glass card"><h3><span id="i1"></span> Guidance</h3><p id="b1"></p><p class="small mut">Compression targets in this app: 100–120 per minute, 5–6 cm deep, full recoil, minimal interruptions.</p></div>
+<div class="glass card"><h3><span id="i2"></span> Voice &amp; Chat</h3><p>ChatCPR answers with a language model through OpenRouter, grounded in a built-in CPR knowledge base (20 topics). Spoken lessons and prompts are pre-recorded.</p></div>
+<div class="glass card"><h3><span id="i3"></span> Computer Vision</h3><p>The Coach tab runs MoveNet pose estimation and a YOLOv11 person detector on your phone. Nothing from the camera is uploaded.</p></div>
+<div class="glass card"><h3><span id="i4"></span> Maps</h3><p>Hospitals and AEDs come live from OpenStreetMap contributors through the Overpass API.</p></div>
+<p class="disc">Educational use only. Follow your local protocols and official training.</p>
+<script>$('bk').innerHTML=icon('back'); $('bk').onclick=function(){ go('settings.html'); }; $('hi').innerHTML=icon('doc'); $('b1').textContent=D.S.settings_training_data_body;
+$('i1').innerHTML=icon('doc'); $('i2').innerHTML=icon('chat'); $('i3').innerHTML=icon('eye'); $('i4').innerHTML=icon('map');</script></body></html>

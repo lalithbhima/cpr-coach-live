@@ -1,0 +1,15 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>More</title>
+<link rel="stylesheet" href="shell.css"><script src="data.js"></script><script src="shell.js"></script></head>
+<body data-tab="more">
+<h1 class="large">More</h1>
+<div class="glass" id="rows"></div>
+<p class="disc">Educational use only. Not a medical device. Always call your local emergency number.</p>
+<script>
+var S=D.S, R=[['hospitals.html','#0a84ff','medbag','Hospitals',S.hospitals_more_subtitle||'Find emergency rooms near you'],
+ ['aeds.html','#34c759','heart','Nearest AED',S.aeds_more_subtitle],
+ ['progress.html?view=progress','#ff3b30','chart','Progress',S.progress_more_subtitle||'Score, sessions, and AI summaries'],
+ ['progress.html?view=calibration','#ff9500','target','Calibration',S.calibration_more_subtitle||'Personalized depth calibration history'],
+ ['settings.html','#8e8e93','gear','Settings',S.settings_more_subtitle]];
+var h=''; R.forEach(function(r){ h+='<a class="mrow" href="'+r[0]+'"><div class="sq" style="background:'+r[1]+'">'+icon(r[2])+'</div><div class="grow"><div class="t">'+r[3]+'</div><div class="s">'+esc(r[4])+'</div></div>'+icon('chev','chev')+'</a>'; });
+$('rows').innerHTML=h;
+</script></body></html>

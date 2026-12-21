@@ -1,0 +1,29 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Lesson</title>
+<link rel="stylesheet" href="shell.css"><script src="data.js"></script><script src="shell.js"></script>
+<style>
+.lt { font-size:17px; font-weight:700; max-width:62%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-align:center; }
+.ov { font-size:16px; line-height:1.5; margin:8px 2px 14px; }
+.lb { display:flex; gap:10px; align-items:center; margin-bottom:6px; } .lb .btn { width:auto; flex:1; } .lb .stopc { width:48px; height:48px; color:var(--red); }
+.it { display:flex; gap:12px; align-items:flex-start; padding:14px; margin-bottom:10px; } .it p { margin:0; flex:1; font-size:15.5px; line-height:1.45; }
+.dot { width:11px; height:11px; border-radius:50%; margin-top:6px; flex:none; } .num { width:28px; height:28px; border-radius:50%; color:#fff; font-weight:700; font-size:14px; display:flex; align-items:center; justify-content:center; flex:none; }
+.it .sp { color:var(--mut); width:22px; height:22px; margin-top:2px; } .it.now { box-shadow:0 0 0 2px var(--red), 0 8px 24px rgba(255,59,48,.18); }
+</style></head><body data-notab>
+<div class="nav"><button class="circ" id="bk" aria-label="Back"></button><div class="lt" id="lt"></div><button class="pillbtn" id="dn">Done</button></div>
+<p class="ov" id="ov"></p>
+<div class="lb"><button class="btn white" id="lis"></button><button class="circ stopc" id="stp" aria-label="Stop"></button></div>
+<div class="sec" style="color:#1c1c1e;font-weight:700;font-size:20px">Key Concepts</div><div id="kc"></div>
+<div class="sec" style="color:#1c1c1e;font-weight:700;font-size:20px">Procedure Steps</div><div id="ps"></div>
+<p class="disc">Educational content only. Follow your local protocols and official training.</p>
+<script>
+var id=(new URLSearchParams(location.search)).get('m')||'assess', M=D.MODS.filter(function(x){return x.id===id;})[0]||D.MODS[0], c=M.color;
+$('bk').innerHTML=icon('back'); $('lt').textContent=M.title; $('ov').textContent=M.overview;
+$('lis').innerHTML=icon('play')+' Listen to lesson'; $('lis').firstChild.style.color='#ff3b30'; $('stp').innerHTML=icon('stop');
+$('bk').onclick=$('dn').onclick=function(){ Snd.stop(); go('learn.html'); };
+var h=''; M.bullets.forEach(function(t,i){ h+='<div class="glass it" id="k'+i+'" data-c="L_'+M.id+'_b'+(i+1)+'"><i class="dot" style="background:'+c+'"></i><p>'+esc(t)+'</p><span class="spk">'+icon('speaker','sp')+'</span></div>'; }); $('kc').innerHTML=h;
+h=''; M.steps.forEach(function(t,i){ h+='<div class="glass it" id="s'+i+'" data-c="L_'+M.id+'_s'+(i+1)+'"><div class="num" style="background:'+c+'">'+(i+1)+'</div><p>'+esc(t)+'</p><span class="spk">'+icon('speaker','sp')+'</span></div>'; }); $('ps').innerHTML=h;
+function clr(){ document.querySelectorAll('.it.now').forEach(function(e){ e.classList.remove('now'); }); }
+document.addEventListener('click',function(e){ var it=e.target.closest('.it'); if(!it) return; clr(); it.classList.add('now'); Snd.play(['audio/'+it.dataset.c+'.m4a'],{end:clr,fail:clr}); });
+$('lis').onclick=function(){ var ids=['L_'+M.id+'_o'], els=[null]; M.bullets.forEach(function(_,i){ ids.push('L_'+M.id+'_b'+(i+1)); els.push($('k'+i)); }); M.steps.forEach(function(_,i){ ids.push('L_'+M.id+'_s'+(i+1)); els.push($('s'+i)); });
+  Snd.play(ids.map(function(x){return 'audio/'+x+'.m4a';}),{item:function(i){ clr(); if(els[i]){ els[i].classList.add('now'); els[i].scrollIntoView({block:'center',behavior:'smooth'}); } },end:clr,fail:clr}); };
+$('stp').onclick=function(){ Snd.stop(); clr(); };
+</script></body></html>

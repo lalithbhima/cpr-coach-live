@@ -1,0 +1,36 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Settings</title>
+<link rel="stylesheet" href="shell.css"><script src="data.js"></script><script src="shell.js"></script>
+<style>.fld { width:100%; padding:13px 14px; border-radius:14px; border:0; background:rgba(255,255,255,.9); box-shadow:inset 0 0 0 1px rgba(0,0,0,.06); outline:none; margin-top:8px; }
+.kv { display:flex; justify-content:space-between; padding:11px 0; border-bottom:1px solid var(--line); font-size:16px; } .kv:last-child { border-bottom:0; } .kv span:last-child { color:var(--mut); text-align:right; max-width:60%; }
+.tg { display:flex; justify-content:space-between; align-items:center; gap:12px; } .lk { display:flex; justify-content:space-between; align-items:center; padding:6px 0; color:var(--blue); font-weight:600; }
+.ok { color:var(--green); font-weight:600; text-align:center; margin:10px 0 0; min-height:22px; }</style></head>
+<body data-notab>
+<div class="nav"><button class="circ" id="bk" aria-label="Back"></button><span class="navtitle">Settings</span><span style="width:46px"></span></div>
+<h1 class="large" style="margin-top:6px">Settings</h1>
+<div class="sec">Language</div>
+<div class="glass card"><div class="tg"><b>App Language</b></div><select class="fld" id="lang"></select></div>
+<div class="sec">Calibration</div>
+<div class="glass card"><div class="tg"><b>Personalized Depth Calibration</b><div class="toggle" id="cal"></div></div><p class="small mut" id="calh" style="margin:10px 0 0"></p></div>
+<div class="sec">OpenRouter API Key</div>
+<div class="glass card"><p class="small mut" style="margin:0">Used by ChatCPR and AI session summaries. Saved only on this phone.</p><input class="fld" id="ork" type="password" placeholder="sk-or-…" autocomplete="off" autocapitalize="off"><button class="btn white" id="rmo" style="margin-top:10px;padding:12px;font-size:15px">Remove Key</button></div>
+<div class="sec">Gemini API Key (Google AI Studio)</div>
+<div class="glass card"><p class="small mut" style="margin:0">Optional. Saved only on this phone.</p><input class="fld" id="gk" type="password" placeholder="AIza…" autocomplete="off" autocapitalize="off"><button class="btn white" id="rmg" style="margin-top:10px;padding:12px;font-size:15px">Remove Gemini Key</button></div>
+<div class="sec">About</div>
+<div class="glass card" id="about"></div>
+<div class="sec">CPR Training Data</div>
+<div class="glass card"><p style="margin:0 0 8px;font-size:15px" id="tdb"></p><a class="lk" href="sources.html"><span>Training Data &amp; Sources</span><span id="ch"></span></a></div>
+<button class="btn" id="save">Save Settings</button><div class="ok" id="ok"></div>
+<p class="disc">This app is for training and guidance only. It does not replace professional medical care.</p>
+<script>
+var S=D.S; $('bk').innerHTML=icon('back'); $('ch').innerHTML=icon('chev'); $('ch').firstChild.style.cssText='width:16px;height:16px';
+$('bk').onclick=function(){ go('more.html'); };
+$('calh').textContent=S.settings_calibration_hint; $('tdb').textContent=S.settings_training_data_body;
+var h=''; D.LANGS.forEach(function(l){ h+='<option value="'+l.code+'">'+l.flag+'  '+esc(l.native)+' ('+esc(l.name)+')</option>'; }); $('lang').innerHTML=h; $('lang').value=store.get('lang','en');
+var cal=store.get('cal_on',false); function drawCal(){ $('cal').className='toggle'+(cal?' on':''); } drawCal(); $('cal').onclick=function(){ cal=!cal; drawCal(); };
+$('ork').value=store.get('or_key',''); $('gk').value=store.get('gem_key','');
+$('about').innerHTML=[[S.settings_version,'1.0'],[S.settings_architecture,S.settings_architecture_value],[S.settings_target_rate,'100–120 CPM'],[S.settings_target_depth,'5–6 cm']].map(function(r){ return '<div class="kv"><span>'+esc(r[0])+'</span><span>'+esc(r[1])+'</span></div>'; }).join('');
+function msg(t){ $('ok').textContent=t; }
+$('rmo').onclick=function(){ $('ork').value=''; store.set('or_key',''); msg('Key removed.'); }; $('rmg').onclick=function(){ $('gk').value=''; store.set('gem_key',''); msg('Gemini key removed.'); };
+$('save').onclick=function(){ var c=$('lang').value, l=D.LANGS.filter(function(x){return x.code===c;})[0];
+  store.set('lang',c); store.set('lang_name',l.name); store.set('speech',l.speech); store.set('cal_on',cal); store.set('or_key',$('ork').value.trim()); store.set('gem_key',$('gk').value.trim()); msg(S.settings_saved); };
+</script></body></html>

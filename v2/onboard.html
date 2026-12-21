@@ -1,0 +1,32 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>CPR Coach</title>
+<link rel="stylesheet" href="shell.css"><script src="data.js"></script><script src="shell.js"></script>
+<style>
+.gh { text-align:center; margin:14px 0 14px; } .gh .ic { width:78px; height:78px; border-radius:50%; background:var(--red); color:#fff; display:inline-flex; align-items:center; justify-content:center; box-shadow:0 10px 24px rgba(255,59,48,.35); }
+.gh .ic svg { width:40px; height:40px; } .gh h1 { margin:14px 0 4px; font-size:30px; font-weight:800; } .gh p { margin:0 20px; color:var(--mut); font-size:15px; }
+.lrow { display:flex; align-items:center; gap:12px; padding:13px 14px; border-radius:18px; margin-bottom:8px; background:rgba(255,255,255,.74); border:1px solid rgba(255,255,255,.9); }
+.lrow.sel { background:rgba(255,59,48,.10); border-color:rgba(255,59,48,.35); } .lrow .fl { font-size:28px; } .lrow .nm { flex:1; } .lrow .nm b { display:block; font-size:16px; } .lrow .nm span { color:var(--mut); font-size:13px; }
+.lrow svg { color:var(--red); width:24px; height:24px; visibility:hidden; } .lrow.sel svg { visibility:visible; }
+#cont { position:fixed; left:16px; right:16px; bottom:max(14px,env(safe-area-inset-bottom)); z-index:20; }
+#welcome { position:fixed; inset:0; z-index:200; display:none; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:28px; background:linear-gradient(160deg,#ff5a4f 0%,#ff9a76 48%,#ffb6c8 100%); color:#fff; }
+#welcome.show { display:flex; } #welcome img { width:128px; height:128px; border-radius:30px; box-shadow:0 14px 34px rgba(0,0,0,.25); animation:pulse 1.8s ease-in-out infinite; }
+@keyframes pulse { 50% { transform:scale(1.07); } } #welcome h1 { font-size:34px; margin:26px 0 8px; } #welcome p { opacity:.92; margin:0 12px 34px; font-size:16px; }
+#welcome .btn { background:#fff; color:var(--red); max-width:340px; }
+</style></head><body data-notab>
+<div class="gh"><div class="ic">__GLOBE__</div><h1>Choose Your Language</h1><p id="sub"></p></div>
+<input class="search" id="q" placeholder="Search languages" autocomplete="off" style="margin-bottom:12px">
+<div id="list"></div><div style="height:96px"></div>
+<div id="cont"><button class="btn" id="go">Continue</button></div>
+<div id="welcome"><img src="logo.png" alt=""><h1 id="wt"></h1><p id="ws"></p><button class="btn" id="wb"></button></div>
+<script>
+var S=D.S, sel=store.get('lang','en');
+$('sub').textContent=S.onboarding_subtitle; $('wt').textContent=S.welcome_title; $('ws').textContent=S.welcome_subtitle; $('wb').textContent=S.welcome_button;
+document.querySelector('.gh .ic').innerHTML=icon('globe');
+function draw(){ var q=$('q').value.toLowerCase(), h='';
+  D.LANGS.forEach(function(l){ if(q && (l.name+' '+l.native+' '+l.code).toLowerCase().indexOf(q)<0) return;
+    h+='<div class="lrow'+(l.code===sel?' sel':'')+'" data-c="'+l.code+'"><span class="fl">'+l.flag+'</span><div class="nm"><b>'+esc(l.native)+'</b><span>'+esc(l.name)+'</span></div><svg class="i"><use href="#i-check"/></svg></div>'; });
+  $('list').innerHTML=h; }
+$('list').addEventListener('click',function(e){ var r=e.target.closest('.lrow'); if(!r) return; sel=r.dataset.c; var l=D.LANGS.filter(function(x){return x.code===sel;})[0]; store.set('lang',sel); store.set('lang_name',l.name); store.set('speech',l.speech); draw(); });
+$('q').oninput=draw; draw();
+$('go').onclick=function(){ $('welcome').classList.add('show'); };
+$('wb').onclick=function(){ store.set('onboarded',true); go('index.html'); };
+</script></body></html>

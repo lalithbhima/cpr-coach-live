@@ -1,0 +1,65 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Emergency</title>
+<link rel="stylesheet" href="shell.css"><script src="data.js"></script><script src="shell.js"></script>
+<style>
+.vc { display:flex; gap:12px; align-items:center; } .vc .mic { width:48px; height:48px; border-radius:50%; background:var(--red); color:#fff; display:flex; align-items:center; justify-content:center; flex:none; } .vc .mic svg { width:24px; height:24px; }
+.vc .tt b { font-size:17px; display:block; } .vc .tt span { color:var(--mut); font-size:13px; }
+.stat { display:flex; align-items:center; gap:8px; margin:12px 0; font-size:14px; color:#3a3a3c; } .stat i { width:9px; height:9px; border-radius:50%; background:var(--green); }
+.log { margin-top:12px; padding:12px; border-radius:16px; background:rgba(255,255,255,.7); min-height:54px; max-height:300px; overflow:auto; font-size:15px; line-height:1.45; }
+.log .c { color:#1c1c1e; } .log .c b { color:var(--red); } .log .u b { color:var(--blue); } .log .hint { color:var(--mut); }
+.ans { display:flex; flex-wrap:wrap; gap:10px; margin-top:12px; } .ans button { flex:1 1 40%; padding:14px; border-radius:22px; background:#fff; color:var(--red); font-weight:700; font-size:16px; border:1.5px solid rgba(255,59,48,.35); }
+.step { font-size:12px; font-weight:700; color:var(--red); text-transform:uppercase; letter-spacing:.5px; margin-top:12px; }
+</style></head><body data-tab="emergency">
+<h1 class="large">Emergency</h1>
+<div class="hero"><div class="ic" id="hi"></div><div><h2>Emergency Flow</h2><p id="sub"></p></div></div>
+<div class="glass card">
+  <div class="vc"><div class="mic" id="mi"></div><div class="tt"><b>Emergency Voice Assistant</b><span id="idle"></span></div></div>
+  <div class="stat"><i></i><span id="st">Guided CPR coach ready</span></div>
+  <div class="step" id="stp" style="display:none"></div>
+  <button class="btn" id="vai">Voice AI</button>
+  <div class="ans" id="ans"></div>
+  <div class="log" id="log"><span class="hint" id="hint"></span></div>
+</div>
+<div class="row2"><button class="btn" id="c911">Call 911</button><button class="btn white" id="fh">Find Hospital</button></div>
+<p class="disc">This app is for training and guidance only. It does not replace professional medical care. Always call 911 in an emergency.</p>
+<div class="modal-bg" id="mod"><div class="modal"><h4>Call 911?</h4><p>Are you sure you want to call 911? Only use this for a real emergency.</p><div class="mb"><button id="no">No</button><button class="p" id="yes">Yes, Call</button></div></div></div>
+<script>
+var S=D.S;
+$('hi').innerHTML=icon('medbag'); $('mi').innerHTML=icon('mic'); $('sub').textContent=S.emergency_subtitle; $('idle').textContent=S.emergency_voice_idle; $('hint').textContent=S.emergency_conv_hint;
+$('c911').onclick=function(){ $('mod').classList.add('show'); }; $('no').onclick=function(){ $('mod').classList.remove('show'); };
+$('yes').onclick=function(){ $('mod').classList.remove('show'); bridge('call911'); };
+$('fh').onclick=function(){ go('hospitals.html'); };
+
+/* guided flow, ported from iOS GuidedEmergencyFlow */
+var FLOW={
+ opening:{o:[['Yes','confirm'],['No','no_em']]},
+ ask_age:{o:[['Infant','infant'],['Child','child'],['Adult','adult']]},
+ scene_safe:{o:[["I'm ready",'ready']]},
+ check_responsive:{o:[['Responsive','resp'],['Not responsive','unresp']]},
+ check_breathing_responsive:{o:[['Breathing normally','br'],['Not breathing','nbr']]},
+ check_breathing:{o:[['Breathing normally','br'],['Not breathing','nbr']]},
+ recovery_check:{o:[['They worsened','nbr'],['Still OK','ok']]},
+ confirm_911:{o:[['I called 911','called'],['Not yet','notyet']]}
+};
+var on=false, age='adult', busy=false;
+function addLog(who,t){ var d=document.createElement('div'); d.className=who==='c'?'c':'u'; d.innerHTML='<b>'+(who==='c'?'Coach':'You')+':</b> '+esc(t); $('log').appendChild(d); $('log').scrollTop=1e5; }
+function say(key,done){ var t=S['guided_'+key]||key; if(key.indexOf('start_cpr')==0||true){} addLog('c',t); $('st').textContent=S.emergency_voice_speaking;
+  Snd.play(['audio/G_'+key+'.m4a'],{end:function(){ $('st').textContent=S.emergency_voice_listening; if(done) done(); },fail:function(){ $('st').textContent='Tap an answer below (audio blocked)'; if(done) done(); }}); }
+function ask(key){ say(key,function(){ var f=FLOW[key]; var h=''; if(f) f.o.forEach(function(o){ h+='<button data-a="'+o[1]+'" data-k="'+key+'">'+o[0]+'</button>'; }); $('ans').innerHTML=h; }); step(key); }
+function step(k){ var m={opening:'Confirm',ask_age:'Patient',scene_safe:'Scene',check_responsive:'Check',check_breathing:'Check',check_breathing_responsive:'Check',confirm_911:'Call 911',get_aed:'Get AED',recovery_check:'Recovery'}; var s=m[k]||''; $('stp').style.display=s?'block':'none'; $('stp').textContent=s; }
+function stop(){ on=false; Snd.stop(); $('ans').innerHTML=''; $('stp').style.display='none'; $('vai').textContent='Voice AI'; $('st').textContent=S.emergency_voice_ended; }
+$('vai').onclick=function(){ Snd.unlock(); if(on){ stop(); return; } on=true; $('log').innerHTML=''; $('vai').textContent='End Voice AI'; ask('opening'); };
+$('ans').addEventListener('click',function(e){ var b=e.target.closest('button'); if(!b) return; var a=b.dataset.a, k=b.dataset.k; addLog('u',b.textContent); $('ans').innerHTML=''; Snd.stop();
+  if(a==='confirm') ask('ask_age');
+  else if(a==='no_em'){ say('not_emergency',stop); }
+  else if(a==='infant'||a==='child'||a==='adult'){ age=a; ask('scene_safe'); }
+  else if(a==='ready') ask('check_responsive');
+  else if(a==='resp') ask('check_breathing_responsive');
+  else if(a==='unresp') ask('check_breathing');
+  else if(a==='br'){ say('breathing_ok',function(){ ask('recovery_check'); }); }
+  else if(a==='ok'){ say('recovery_stay',function(){ ask('recovery_check'); }); }
+  else if(a==='nbr'){ say('call911_urgent',function(){ ask('confirm_911'); }); }
+  else if(a==='notyet'){ say('confirm_911_retry',function(){ ask('confirm_911'); }); }
+  else if(a==='called'){ say('get_aed',function(){ say('start_cpr_'+age,function(){ say('cpr_active',function(){ $('ans').innerHTML='<button data-x="1" style="flex:1 1 100%;background:var(--red);color:#fff;border:0">Open Coach</button>'; }); }); }); }
+});
+$('ans').addEventListener('click',function(e){ if(e.target.dataset.x){ go('index.html'); } });
+</script></body></html>
