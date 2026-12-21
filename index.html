@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CPR Coach Live</title>
+<style>
+  :root { --bg:#0b0b0d; --card:#1c1c20; --red:#ff3b30; --ok:#34c759; --warn:#ff9f0a; --txt:#fff; --mut:#9a9aa0; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--txt); font:15px -apple-system,Helvetica,Arial,sans-serif; }
+  #wrap { position:relative; width:100%; max-width:640px; margin:0 auto; }
+  video, canvas { width:100%; display:block; background:#000; }
+  canvas { position:absolute; left:0; top:0; height:100%; }
+  #hud { display:grid; grid-template-columns:1fr 1fr; gap:8px; padding:10px; }
+  .tile { background:var(--card); border-radius:12px; padding:10px 12px; }
+  .tile b { display:block; font-size:24px; }
+  .tile span { color:var(--mut); font-size:12px; }
+  #guide { margin:0 10px 8px; padding:12px; border-radius:12px; background:var(--card); font-weight:700; font-size:18px; }
+  button { margin:0 10px 8px; width:calc(100% - 20px); padding:14px; font-size:17px; font-weight:700; border:0; border-radius:12px; color:#fff; background:var(--red); }
+  #log { margin:0 10px 20px; padding:10px; border-radius:12px; background:#111; color:var(--mut); font:12px ui-monospace,Menlo,monospace; white-space:pre-wrap; min-height:60px; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <video id="v" playsinline muted autoplay></video>
+  <canvas id="c"></canvas>
+</div>
+<div id="guide">Tap Start Camera, then point the camera at the rescuer and patient from the side.</div>
+<div id="hud">
+  <div class="tile"><b id="rate">0</b><span>Rate (CPM) · target 100–120</span></div>
+  <div class="tile"><b id="depth">0.0</b><span>Depth est. (cm) · target 5–6</span></div>
+  <div class="tile"><b id="count">0</b><span>Compressions</span></div>
+  <div class="tile"><b id="people">0</b><span>People detected</span></div>
+</div>
+<button id="go">Start Camera</button>
+<div id="log">Waiting. Secure context: <span id="sec"></span></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/pose-detection@2.1.3/dist/pose-detection.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const logEl = $('log');
+function log(m){ logEl.textContent = (new Date().toLocaleTimeString()+'  '+m+'\n'+logEl.textContent).slice(0,1500); }
+$('sec').textContent = String(window.isSecureContext);
+window.addEventListener('error', e => log('JS error: '+e.message));
+window.addEventListener('unhandledrejection', e => log('Promise error: '+(e.reason&&e.reason.message||e.reason)));
+
+let detector=null, running=false, stream=null;
+const hist=[];          // {t, y} wrist-mid vertical position in shoulder-width units
+let peaks=[];           // timestamps of compression peaks
+let amps=[];            // peak-to-peak amplitudes (shoulder widths)
+let count=0, lastCat='';
+const SHOULDER_CM=38;   // rough shoulder width used to convert to cm
+
+function post(o){
+  try{ if(window.AppInventor && AppInventor.setWebViewString) AppInventor.setWebViewString(JSON.stringify(o)); }catch(e){}
+}
+
+async function start(){
+  $('go').disabled = true;
+  try{
+    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+      throw new Error('Camera API not available in this view (needs HTTPS and camera access).');
+    }
+    log('Requesting camera…');
+    stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:640},height:{ideal:480}},audio:false});
+    const v=$('v'); v.srcObject=stream; await v.play();
+    $('c').width=v.videoWidth; $('c').height=v.videoHeight;
+    log('Camera OK '+v.videoWidth+'x'+v.videoHeight+'. Loading MoveNet…');
+    await tf.ready();
+    log('Backend: '+tf.getBackend());
+    detector = await poseDetection.createDetector(poseDetection.SupportedModels.MoveNet,
+      {modelType: poseDetection.movenet.modelType.MULTIPOSE_LIGHTNING, enableTracking:true});
+    log('MoveNet ready. Detecting.');
+    running=true; $('go').textContent='Stop'; $('go').disabled=false; $('go').onclick=stop;
+    $('guide').textContent='Position yourself so both people are visible from the side.';
+    loop();
+  }catch(e){
+    log('FAILED: '+(e.name||'')+' '+(e.message||e));
+    $('guide').textContent='Camera or model could not start. See the log below.';
+    post({status:'failed', error:String(e.message||e)});
+    $('go').disabled=false;
+  }
+}
+function stop(){
+  running=false;
+  if(stream) stream.getTracks().forEach(t=>t.stop());
+  $('go').textContent='Start Camera'; $('go').onclick=start;
+  post({status:'stopped', count});
+}
+$('go').onclick=start;
+
+const EDGES=[[5,7],[7,9],[6,8],[8,10],[5,6],[5,11],[6,12],[11,12],[11,13],[13,15],[12,14],[14,16]];
+function draw(poses, rescuerIdx){
+  const c=$('c'), g=c.getContext('2d'); g.clearRect(0,0,c.width,c.height);
+  poses.forEach((p,i)=>{
+    const col = i===rescuerIdx ? '#34c759' : '#ff9f0a';
+    g.strokeStyle=col; g.fillStyle=col; g.lineWidth=3;
+    EDGES.forEach(([a,b])=>{ const A=p.keypoints[a],B=p.keypoints[b];
+      if(A.score>0.3&&B.score>0.3){ g.beginPath(); g.moveTo(A.x,A.y); g.lineTo(B.x,B.y); g.stroke(); } });
+    p.keypoints.forEach(k=>{ if(k.score>0.3){ g.beginPath(); g.arc(k.x,k.y,4,0,7); g.fill(); } });
+    const n=p.keypoints[0]; g.font='16px sans-serif'; g.fillText(i===rescuerIdx?'Rescuer':'Patient?', Math.max(4,n.x-20), Math.max(16,n.y-14));
+  });
+}
+const mid=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
+
+function analyse(poses){
+  if(!poses.length) return -1;
+  // rescuer = the person whose wrists are most active (largest recent wrist motion); fall back to the first person
+  let best=0, bestScore=-1;
+  poses.forEach((p,i)=>{ const w=(p.keypoints[9].score+p.keypoints[10].score)/2; if(w>bestScore){bestScore=w;best=i;} });
+  const k=poses[best].keypoints, ls=k[5], rs=k[6], lw=k[9], rw=k[10];
+  if(Math.min(ls.score,rs.score,lw.score,rw.score)<0.25) return best;
+  const sw=Math.hypot(ls.x-rs.x, ls.y-rs.y)||1;
+  const t=performance.now()/1000;
+  hist.push({t, y: mid(lw,rw).y/sw});
+  while(hist.length && t-hist[0].t>8) hist.shift();
+  detectPeaks();
+  return best;
+}
+function detectPeaks(){
+  if(hist.length<12) return;
+  // detrend with a 1.2 s moving average, then find local maxima (hands lowest = compression bottom)
+  const win=1.2, d=[];
+  for(let i=0;i<hist.length;i++){
+    let s=0,n=0; for(let j=i;j>=0 && hist[i].t-hist[j].t<win;j--){ s+=hist[j].y; n++; }
+    d.push(hist[i].y - s/n);
+  }
+  const i=hist.length-2;
+  if(i<2) return;
+  const isPeak = d[i]>d[i-1] && d[i]>=d[i+1] && d[i]>0.04;
+  if(isPeak){
+    const tp=hist[i].t;
+    if(!peaks.length || tp-peaks[peaks.length-1]>0.28){
+      // trough before this peak gives the amplitude
+      let mn=d[i]; for(let j=i-1;j>=0 && tp-hist[j].t<0.7;j--) mn=Math.min(mn,d[j]);
+      amps.push(d[i]-mn); if(amps.length>8) amps.shift();
+      peaks.push(tp); if(peaks.length>10) peaks.shift();
+      count++; update();
+    }
+  }
+}
+function update(){
+  let rate=0;
+  if(peaks.length>=3){ const gaps=[]; for(let i=1;i<peaks.length;i++) gaps.push(peaks[i]-peaks[i-1]);
+    const avg=gaps.reduce((a,b)=>a+b,0)/gaps.length; rate=Math.round(60/avg); }
+  const depth = amps.length? (amps.reduce((a,b)=>a+b,0)/amps.length)*SHOULDER_CM : 0;
+  $('rate').textContent=rate; $('depth').textContent=depth.toFixed(1); $('count').textContent=count;
+  let cat='good', msg='Good rate. Keep going.';
+  if(rate && rate<100){cat='slow'; msg='Push faster.';} else if(rate>120){cat='fast'; msg='Push slower.';}
+  else if(depth && depth<5){cat='shallow'; msg='Push harder.';}
+  if(cat!==lastCat){ $('guide').textContent=msg; lastCat=cat; }
+  post({status:'running', rate, depth:Number(depth.toFixed(1)), count, guidance:msg});
+}
+async function loop(){
+  const v=$('v');
+  while(running){
+    try{
+      const poses = await detector.estimatePoses(v, {flipHorizontal:false});
+      $('people').textContent=poses.length;
+      const r = analyse(poses); draw(poses, r);
+    }catch(e){ log('Frame error: '+e.message); }
+    await new Promise(r=>requestAnimationFrame(r));
+  }
+}
+// no-motion watchdog
+setInterval(()=>{ if(running && peaks.length && performance.now()/1000-peaks[peaks.length-1]>3){ $('rate').textContent=0; $('guide').textContent='Keep pushing. Hands in the center of the chest.'; lastCat=''; } },1000);
+</script>
+</body>
+</html>
