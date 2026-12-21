@@ -5,40 +5,85 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>CPR Coach Live</title>
 <style>
-  :root { --red:#ff3b30; --txt:#fff; --mut:#d0d0d6; }
-  * { box-sizing:border-box; }
-  html, body { margin:0; height:100%; overflow:hidden; background:#000; color:var(--txt); font:15px -apple-system,Helvetica,Arial,sans-serif; }
-  #stage { position:fixed; left:0; top:0; right:0; bottom:0; background:#000; }
+  :root { --bg:#FAF2F5; --card:#fff; --red:#ff3b30; --txt:#1c1c1e; --mut:#8e8e93; --blue:#0a84ff; --green:#34c759; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; background:var(--bg); color:var(--txt); font:15px -apple-system,Helvetica,Arial,sans-serif; }
+  body.full { position:fixed; inset:0; overflow:hidden; background:#000; color:#fff; }
+  .card { background:var(--card); border-radius:18px; padding:14px; margin:0 0 12px; box-shadow:0 1px 4px rgba(0,0,0,.06); }
+  #page { padding:4px 2px 8px; }
+  #cam { position:relative; background:#000; border-radius:18px; overflow:hidden; aspect-ratio:3/4; max-height:430px; width:100%; margin:0 0 12px; }
+  #c { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; background:#000; }
   #v { position:absolute; left:0; top:0; width:2px; height:2px; opacity:0.01; pointer-events:none; }
-  #c { position:absolute; left:0; top:0; width:100%; height:100%; object-fit:cover; background:#000; }
-  .glass { background:rgba(28,28,32,.72); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); border-radius:14px; }
-  #live { position:absolute; top:10px; left:50%; transform:translateX(-50%); padding:6px 14px; font-weight:700; font-size:14px; }
-  #live i { display:inline-block; width:9px; height:9px; border-radius:50%; background:var(--red); margin-right:6px; }
-  #guide { position:absolute; left:10px; right:10px; bottom:168px; padding:12px 14px; font-weight:700; font-size:17px; text-align:center; }
-  #hud { position:absolute; left:10px; right:10px; bottom:66px; display:grid; grid-template-columns:repeat(4,1fr); gap:6px; }
-  .tile { padding:8px 4px; text-align:center; }
-  .tile b { display:block; font-size:20px; }
-  .tile span { color:var(--mut); font-size:10px; }
-  #go { position:absolute; left:10px; right:10px; bottom:10px; padding:14px; font-size:17px; font-weight:700; border:0; border-radius:14px; color:#fff; background:var(--red); }
-  #vt { position:absolute; top:8px; right:10px; left:auto; bottom:auto; width:auto; padding:7px 12px; font-size:13px; font-weight:700; color:#fff; border:0; }
-  #log { position:absolute; left:10px; top:44px; right:10px; max-height:46px; overflow:hidden; color:var(--mut); font:10px ui-monospace,Menlo,monospace; white-space:pre-wrap; text-shadow:0 0 3px #000; pointer-events:none; }
+  #pills { position:absolute; top:10px; left:10px; right:10px; display:flex; flex-wrap:wrap; gap:6px; }
+  .pill { font-size:11px; font-weight:700; padding:5px 9px; border-radius:999px; color:#fff; background:rgba(60,60,67,.75); }
+  .pill.live { background:rgba(255,59,48,.9); } .pill.ai { background:rgba(52,199,89,.9); } .pill.m { background:rgba(175,82,222,.9); } .pill.y { background:rgba(255,149,0,.9); }
+  #idle { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; color:#fff; padding:20px; }
+  #idle b { font-size:18px; } #idle span { color:#c7c7cc; margin-top:6px; font-size:13px; }
+  .lab { font-size:12px; font-weight:700; color:var(--mut); letter-spacing:.3px; text-transform:uppercase; }
+  #guide { font-size:22px; font-weight:800; margin:6px 0 10px; line-height:1.2; }
+  .mini { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .mini div { background:#f4f4f6; border-radius:12px; padding:8px; text-align:center; }
+  .mini b { display:block; font-size:15px; } .mini span { font-size:11px; color:var(--mut); }
+  .btnrow { display:flex; gap:10px; margin:0 0 10px; }
+  button { font:inherit; border:0; border-radius:14px; padding:14px; font-weight:700; font-size:16px; }
+  #go { flex:1.4; background:var(--red); color:#fff; } #go.stop { background:#3a3a3c; }
+  #cal { flex:1; background:#fff; color:var(--red); box-shadow:0 1px 4px rgba(0,0,0,.08); }
+  #rst { width:100%; background:transparent; color:var(--mut); margin-bottom:6px; }
+  .mh { display:flex; justify-content:space-between; align-items:baseline; margin:4px 2px 8px; }
+  .mh h3 { margin:0; font-size:18px; } .mh span { font-size:12px; color:var(--mut); }
+  #grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px; }
+  .tile { background:var(--card); border-radius:16px; padding:12px; box-shadow:0 1px 4px rgba(0,0,0,.06); }
+  .tile .t { font-size:11px; font-weight:700; color:var(--mut); text-transform:uppercase; }
+  .tile .v { font-size:22px; font-weight:800; margin:4px 0 2px; } .tile .g { font-size:11px; color:var(--mut); }
+  .tile.ok .v { color:#1f9d4c; } .tile.bad .v { color:var(--red); }
+  #disc { font-size:12px; color:var(--mut); padding:0 4px 12px; }
+  #log { font:10px ui-monospace,Menlo,monospace; color:var(--mut); white-space:pre-wrap; padding:0 4px 14px; max-height:70px; overflow:hidden; }
+  /* full-screen (immersive) mode: ?mode=full */
+  body.full #page { position:fixed; inset:0; padding:0; }
+  body.full #cam { position:absolute; inset:0; margin:0; border-radius:0; aspect-ratio:auto; max-height:none; height:100%; }
+  body.full .card, body.full #disc, body.full .mh, body.full #grid, body.full #log { display:none; }
+  body.full #fs { display:block; }
+  #fs { display:none; position:absolute; inset:0; pointer-events:none; }
+  .glass { background:rgba(28,28,32,.72); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); border-radius:14px; color:#fff; }
+  #fguide { position:absolute; left:10px; right:10px; bottom:150px; padding:12px 14px; font-weight:800; font-size:18px; text-align:center; }
+  #fhud { position:absolute; left:10px; right:10px; bottom:70px; display:grid; grid-template-columns:repeat(4,1fr); gap:6px; }
+  #fhud div { padding:7px 3px; text-align:center; } #fhud b { display:block; font-size:19px; } #fhud span { font-size:10px; color:#d0d0d6; }
+  body.full #btns { position:absolute; left:10px; right:10px; bottom:8px; z-index:5; margin:0; }
+  body.full #cal, body.full #rst { display:none; }
+  body.full #go { flex:1; }
 </style>
 </head>
 <body>
-<div id="stage">
-  <video id="v" playsinline muted autoplay></video>
-  <canvas id="c"></canvas>
-  <div id="live" class="glass"><i></i>Live</div>
-  <button id="vt" class="glass" aria-label="Voice on/off">Voice on</button>
-  <div id="log">Waiting. Secure context: <span id="sec"></span></div>
-  <div id="guide" class="glass">Tap Start Camera, then point the back camera at the rescuer and patient from the side.</div>
-  <div id="hud">
-    <div class="tile glass"><b id="rate">0</b><span>Rate CPM<br>100–120</span></div>
-    <div class="tile glass"><b id="depth">0.0</b><span>Depth cm<br>5–6</span></div>
-    <div class="tile glass"><b id="count">0</b><span>Compressions</span></div>
-    <div class="tile glass"><b id="people">0</b><span>People</span></div>
+<div id="page">
+  <div id="cam">
+    <video id="v" playsinline muted autoplay></video>
+    <canvas id="c"></canvas>
+    <div id="pills"><span class="pill" id="pLive">Standby</span><span class="pill ai" id="pAI" style="display:none"></span><span class="pill m">MoveNet</span><span class="pill y" id="pY" style="display:none">YOLOv11</span></div>
+    <div id="idle"><b>Camera ready</b><span>Tap Start Coaching, then point the back camera at the rescuer and patient from the side.</span></div>
+    <div id="fs"><div id="fguide" class="glass">Ready to begin.</div>
+      <div id="fhud"><div class="glass"><b id="fr">0</b><span>Rate CPM</span></div><div class="glass"><b id="fd">0.0</b><span>Depth cm</span></div><div class="glass"><b id="fc">0</b><span>Compressions</span></div><div class="glass"><b id="fp">0</b><span>People</span></div></div></div>
   </div>
-  <button id="go">Start Camera</button>
+
+  <div class="card">
+    <div class="lab">Current guidance</div>
+    <div id="guide">Ready to begin.</div>
+    <div class="mini"><div><b id="mq">Analyzing</b><span>Quality</span></div><div><b id="mp">0%</b><span>Pressure</span></div><div><b id="md">–</b><span>Depth</span></div></div>
+  </div>
+
+  <div class="btnrow" id="btns"><button id="go">Start Coaching</button><button id="cal">Calibrate</button></div>
+  <button id="rst">Reset Session</button>
+
+  <div class="mh"><h3>Live Metrics</h3><span id="conf">Confidence 0%</span></div>
+  <div id="grid">
+    <div class="tile"><div class="t">Rate</div><div class="v" id="rate">0 CPM</div><div class="g">Target 100–120</div></div>
+    <div class="tile"><div class="t">Depth</div><div class="v" id="depth">0.0 cm</div><div class="g">Target 5–6 cm</div></div>
+    <div class="tile"><div class="t">Elbow</div><div class="v" id="elbow">–</div><div class="g">Target &gt;165°</div></div>
+    <div class="tile"><div class="t">Hands</div><div class="v" id="hands">–</div><div class="g">Target Centered</div></div>
+    <div class="tile"><div class="t">Recoil</div><div class="v" id="recoil">–</div><div class="g">Target Full</div></div>
+    <div class="tile"><div class="t">Motion</div><div class="v" id="motion">0.000</div><div class="g">Steady</div></div>
+  </div>
+  <div id="disc">Vision CPR Coach provides training guidance only. It is not a medical device and does not diagnose conditions. In an emergency, call 911 immediately.</div>
+  <div id="log">Waiting. Secure context: <span id="sec"></span></div>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
@@ -46,33 +91,67 @@
 <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js"></script>
 <script>
 const $ = id => document.getElementById(id);
+const Q = new URLSearchParams(location.search);
+if (Q.get('mode') === 'full') document.body.classList.add('full');
 const logEl = $('log');
-function log(m){ logEl.textContent = (new Date().toLocaleTimeString()+'  '+m+'\n'+logEl.textContent).slice(0,400); }
+function log(m){ logEl.textContent = (new Date().toLocaleTimeString()+'  '+m+'\n'+logEl.textContent).slice(0,500); }
 $('sec').textContent = String(window.isSecureContext);
 window.addEventListener('error', e => log('JS error: '+e.message));
 window.addEventListener('unhandledrejection', e => log('Promise error: '+(e.reason&&e.reason.message||e.reason)));
 
-let detector=null, running=false, stream=null;
-const hist=[];          // {t, y} wrist-mid vertical position in shoulder-width units
-let peaks=[];           // timestamps of compression peaks
-let amps=[];            // peak-to-peak amplitudes (shoulder widths)
-let count=0, lastCat='';
-const ARM_CM=58;        // average adult shoulder-to-wrist length (upper arm ~31 + forearm ~27 cm): the pixel-to-cm scale
-let armEma=0;
-const PEAK_MIN=0.015;   // detrended peak threshold, in arm lengths
-const MIN_AMP=0.03;     // smallest stroke counted as a compression, in arm lengths (about 1.7 cm)
+/* ---------- guidelines (same constants as the iOS app's CPRGuidelines) ---------- */
+const G = { rateMin:100, rateMax:120, depthMin:5, depthMax:6, elbowMin:165, setupElbowMin:158,
+            rateBelow:95, rateAbove:125, depthBelow:4.6, depthAbove:6.4, minRecoil:0.65 };
+const ARM_CM = 58;       // average adult shoulder-to-wrist length: pixel-to-cm scale
+const PEAK_MIN = 0.015, MIN_AMP = 0.03;
 
-function post(o){
-  try{ if(window.AppInventor && AppInventor.setWebViewString) AppInventor.setWebViewString(JSON.stringify(o)); }catch(e){}
+/* ---------- spoken coaching: pre-recorded clips of the iOS app's exact phrases ---------- */
+const TEXT = {
+  adjust_camera:'Adjust the camera to see shoulders, elbows, and wrists clearly.', setup_position_correct:'Good. Position is correct.',
+  setup_begin_compress:'Elbows straight. Good. Now compress.', move_hands_center:'Move hands to the center of the chest.',
+  push_deeper:'Push deeper.', still_push_deeper:'Still not deep enough — push harder.', push_lighter:'Push lighter',
+  still_push_lighter:'Still too deep — ease off slightly.', push_faster:'Push faster.', still_push_faster:'Still too slow — push faster.',
+  push_slower:'Push slower.', still_push_slower:'Still too fast — slow down.', straighten_arms:'Lock your elbows straight.',
+  elbows_still_bent:'Elbows still bent — lock them straight.', setup_hands_stack:'Stack one hand on top of the other. Do not place hands side by side.',
+  hands_too_far_apart:'Place one hand on top of the other, not side by side.', good_form:'Good form. Keep compressing.',
+  keep_compressing:'Keep compressing.', hands_left:'Move hands left until the center of the chest is reached.',
+  hands_right:'Move hands right until the center of the chest is reached.', coaching_started:'Coaching started.'
+};
+let voiceOk = true, audioEl = null, speakingUntil = 0, lastKey = '', lastAt = 0;
+function setupAudio(){
+  try{ if(navigator.audioSession) navigator.audioSession.type = 'playback'; }catch(e){}   // play even when the silent switch is on
+  if(!audioEl){ audioEl = new Audio(); audioEl.preload='auto'; audioEl.playsInline = true; }
+}
+function speak(key, urgent){
+  const msg = TEXT[key] || '';
+  $('guide').textContent = msg; $('fguide').textContent = msg;
+  const now = performance.now();
+  if(key===lastKey && now-lastAt < 850) return;
+  if(!voiceOk || !audioEl) return;
+  if(now < speakingUntil && !urgent) return;                    // never cut off the current phrase
+  try{
+    audioEl.src = 'audio/'+key+'.m4a?v=1'; audioEl.currentTime = 0;
+    const p = audioEl.play(); if(p && p.catch) p.catch(e=>{ log('Audio blocked: '+(e.name||e)); });
+    speakingUntil = now + 1000 + msg.length*62; lastKey = key; lastAt = now;
+  }catch(e){ log('Audio error: '+e.message); }
 }
 
+/* ---------- state ---------- */
+let detector=null, running=false, stream=null, armLock=0;
+const hist=[]; let peaks=[], amps=[], recoils=[], count=0, armEma=0, lastPeakY=null, lastPeakT=0;
+let snap={elbow:0, handsApart:false, placement:'unknown', patient:false, vis:0, onChest:true};
+let lastPoses=[], lastIdx=-1;
+const mid=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
+const median=a=>{ if(!a.length) return 0; const b=[...a].sort((x,y)=>x-y), m=b.length>>1; return b.length%2?b[m]:(b[m-1]+b[m])/2; };
+function post(o){ try{ if(window.AppInventor && AppInventor.setWebViewString) AppInventor.setWebViewString(JSON.stringify(o)); }catch(e){} }
+
+/* ---------- camera + models ---------- */
 async function start(){
+  setupAudio();
+  try{ audioEl.src='audio/coaching_started.m4a?v=1'; const p=audioEl.play(); if(p&&p.catch) p.catch(e=>log('Audio blocked: '+(e.name||e))); }catch(e){}
   $('go').disabled = true;
-  try{ if('speechSynthesis' in window){ const u=new SpeechSynthesisUtterance('Coaching started.'); u.lang='en-US'; speechSynthesis.speak(u); } }catch(e){}
   try{
-    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
-      throw new Error('Camera API not available in this view (needs HTTPS and camera access).');
-    }
+    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('Camera API not available in this view (needs HTTPS and camera access).');
     log('Requesting camera…');
     try{
       stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{exact:'environment'},width:{ideal:640},height:{ideal:480}},audio:false});
@@ -84,16 +163,15 @@ async function start(){
     const v=$('v'); v.srcObject=stream; await v.play();
     $('c').width=v.videoWidth; $('c').height=v.videoHeight;
     log('Camera OK '+v.videoWidth+'x'+v.videoHeight+'. Loading MoveNet…');
+    $('idle').style.display='none'; $('pLive').textContent='● Live'; $('pLive').classList.add('live'); $('pAI').style.display='';
     await tf.ready();
-    log('Backend: '+tf.getBackend());
     detector = await poseDetection.createDetector(poseDetection.SupportedModels.MoveNet,
       {modelType: poseDetection.movenet.modelType.MULTIPOSE_LIGHTNING, enableTracking:true});
     log('MoveNet ready. Detecting.');
     loadYolo();
-    running=true; $('go').textContent='Stop'; $('go').disabled=false; $('go').onclick=stop;
-    render();
+    resetEngine(); running=true; $('go').textContent='Stop Coaching'; $('go').classList.add('stop'); $('go').disabled=false; $('go').onclick=stop;
     $('guide').textContent='Position yourself so both people are visible from the side.';
-    loop();
+    render(); loop();
   }catch(e){
     log('FAILED: '+(e.name||'')+' '+(e.message||e));
     $('guide').textContent='Camera or model could not start. See the log below.';
@@ -102,24 +180,28 @@ async function start(){
   }
 }
 function stop(){
-  running=false;
-  if(stream) stream.getTracks().forEach(t=>t.stop());
-  $('go').textContent='Start Camera'; $('go').onclick=start;
+  running=false; if(stream) stream.getTracks().forEach(t=>t.stop());
+  $('go').textContent='Start Coaching'; $('go').classList.remove('stop'); $('go').onclick=start;
+  $('pLive').textContent='Standby'; $('pLive').classList.remove('live'); $('idle').style.display='';
   post({status:'stopped', count});
 }
 $('go').onclick=start;
-$('vt').onclick=()=>{ voiceOn=!voiceOn; $('vt').textContent=voiceOn?'Voice on':'Voice off'; if(!voiceOn&&'speechSynthesis' in window) speechSynthesis.cancel(); };
+$('rst').onclick=()=>{ resetEngine(); updateUI(); $('guide').textContent='Ready to begin.'; log('Session reset.'); };
+$('cal').onclick=()=>{
+  if(!running){ $('guide').textContent='Start coaching first, then tap Calibrate.'; return; }
+  if(armEma>0){ armLock=armEma; $('guide').textContent='Calibrated. Arm length locked as the depth scale.'; log('Calibrated: arm scale locked at '+armEma.toFixed(0)+' px.'); }
+  else { $('guide').textContent='Get into position with both arms visible, then tap Calibrate again.'; }
+};
 
-// ---- YOLOv11 person detection (yolo11n, 320 px, runs on the phone via ONNX Runtime Web) ----
+/* ---------- YOLOv11 person detection ---------- */
 let yoloSess=null, yoloBoxes=[], yoloBusy=false, yoloMs=0;
 const YIN=320, yoloCv=document.createElement('canvas'); yoloCv.width=YIN; yoloCv.height=YIN;
 async function loadYolo(){
   try{
-    ort.env.wasm.wasmPaths='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
-    ort.env.wasm.numThreads=1;
+    ort.env.wasm.wasmPaths='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/'; ort.env.wasm.numThreads=1;
     const buf=await (await fetch('yolo11n.onnx')).arrayBuffer();
     yoloSess=await ort.InferenceSession.create(buf,{executionProviders:['wasm']});
-    log('YOLOv11 ready.');
+    $('pY').style.display=''; log('YOLOv11 ready.');
   }catch(e){ yoloSess=null; log('YOLOv11 unavailable ('+(e.message||e)+'). Using MoveNet only.'); }
 }
 function iou(a,b){ const x0=Math.max(a.x,b.x),y0=Math.max(a.y,b.y),x1=Math.min(a.x+a.w,b.x+b.w),y1=Math.min(a.y+a.h,b.y+b.h);
@@ -135,17 +217,16 @@ async function runYolo(){
     for(let i=0;i<n;i++){ f[i]=d[i*4]/255; f[n+i]=d[i*4+1]/255; f[2*n+i]=d[i*4+2]/255; }
     const out=await yoloSess.run({[yoloSess.inputNames[0]]:new ort.Tensor('float32',f,[1,3,YIN,YIN])});
     const o=out[yoloSess.outputNames[0]], N=o.dims[2], dat=o.data, cand=[];
-    for(let i=0;i<N;i++){ const sc0=dat[4*N+i]; if(sc0<0.35) continue;          // class 0 = person
+    for(let i=0;i<N;i++){ const s0=dat[4*N+i]; if(s0<0.35) continue;
       const cx=dat[i],cy=dat[N+i],w=dat[2*N+i],h=dat[3*N+i];
-      cand.push({x:(cx-w/2-px)/sc, y:(cy-h/2-py)/sc, w:w/sc, h:h/sc, c:sc0}); }
-    cand.sort((a,b)=>b.c-a.c); const keep=[];
-    cand.forEach(b=>{ if(keep.every(k=>iou(k,b)<0.5)) keep.push(b); });
+      cand.push({x:(cx-w/2-px)/sc, y:(cy-h/2-py)/sc, w:w/sc, h:h/sc, c:s0}); }
+    cand.sort((a,b)=>b.c-a.c); const keep=[]; cand.forEach(b=>{ if(keep.every(k=>iou(k,b)<0.5)) keep.push(b); });
     yoloBoxes=keep.slice(0,4); yoloMs=Math.round(performance.now()-t0);
   }catch(e){ log('YOLO frame error: '+e.message); yoloSess=null; }
   yoloBusy=false;
 }
 setInterval(runYolo, 250);
-// the person box that is NOT the rescuer (the rescuer's joints sit inside their own box)
+const MAIN=[5,6,7,8,9,10,11,12], ARM_EDGES=[[5,7],[7,9],[6,8],[8,10],[5,11],[6,12]];
 function yoloPatient(r){
   const ok=k=>k&&k.score>0.3, pts=MAIN.map(i=>r[i]).filter(ok);
   if(!pts.length||!yoloBoxes.length) return null;
@@ -153,142 +234,197 @@ function yoloPatient(r){
   let ri=-1, bc=-1;
   yoloBoxes.forEach((b,i)=>{ if(rc.x>=b.x&&rc.x<=b.x+b.w&&rc.y>=b.y&&rc.y<=b.y+b.h&&b.c>bc){bc=b.c;ri=i;} });
   const others=yoloBoxes.filter((b,i)=>i!==ri);
-  if(!others.length) return null;
-  return others.sort((a,b)=>b.w*b.h-a.w*a.h)[0];
+  return others.length ? others.sort((a,b)=>b.w*b.h-a.w*a.h)[0] : null;
 }
-const ARM_EDGES=[[5,7],[7,9],[6,8],[8,10],[5,11],[6,12]];   // shoulder-elbow-wrist, shoulder-hip
-const MAIN=[5,6,7,8,9,10,11,12];                             // shoulders, elbows, wrists, hips
-let lastPoses=[], lastIdx=-1;
-function draw(poses, idx){ lastPoses=poses; lastIdx=idx; }
+
+/* ---------- drawing: camera frame, blue rescuer joints, green chest box ---------- */
+let target=null;   // {cx,cy,size,source:'patient'|'hands'}
 function render(){
   if(!running) return;
   const v=$('v'), c=$('c'), g=c.getContext('2d');
   if(v.videoWidth && c.width!==v.videoWidth){ c.width=v.videoWidth; c.height=v.videoHeight; }
-  if(v.readyState>=2) g.drawImage(v,0,0,c.width,c.height);   // the real camera frame, drawn under the marks
+  if(v.readyState>=2) g.drawImage(v,0,0,c.width,c.height);
   drawOverlay(g, lastPoses, lastIdx);
   requestAnimationFrame(render);
 }
-function drawOverlay(g, poses, rescuerIdx){
-  if(rescuerIdx<0||!poses[rescuerIdx]) return;
-  const blue='#0a84ff', green='#34c759', r=poses[rescuerIdx].keypoints;
-  // blue skeleton on the rescuer only
+function drawOverlay(g, poses, idx){
+  target=null;
+  if(idx<0||!poses[idx]) return;
+  const blue='#0a84ff', green='#34c759', r=poses[idx].keypoints, ok=k=>k&&k.score>0.3;
   g.strokeStyle=blue; g.fillStyle=blue; g.lineWidth=4; g.lineCap='round';
-  ARM_EDGES.forEach(([a,b])=>{ const A=r[a],B=r[b];
-    if(A.score>0.3&&B.score>0.3){ g.beginPath(); g.moveTo(A.x,A.y); g.lineTo(B.x,B.y); g.stroke(); } });
-  MAIN.forEach(i=>{ const k=r[i]; if(k.score>0.3){ g.beginPath(); g.arc(k.x,k.y,7,0,7); g.fill(); } });
-  // green chest-target box on the patient (torso just below the rescuer's arms)
-  const ok=k=>k&&k.score>0.3;
-  const rsw = (ok(r[5])&&ok(r[6])) ? Math.hypot(r[5].x-r[6].x, r[5].y-r[6].y) : 0;
-  let cx=null, cy=null, size=0;
-  const pat = poses.find((p,i)=>i!==rescuerIdx);
-  if(pat){
-    const k=pat.keypoints;
-    if(ok(k[5])&&ok(k[6])){
-      const sh=mid(k[5],k[6]);
-      if(ok(k[11])&&ok(k[12])){ const hp=mid(k[11],k[12]); cx=sh.x+(hp.x-sh.x)*0.3; cy=sh.y+(hp.y-sh.y)*0.3; }
-      else { cx=sh.x; cy=sh.y; }
-      size=Math.max(Math.hypot(k[5].x-k[6].x,k[5].y-k[6].y), rsw*0.8, 60);
-    }
-  }
-  if(cx===null){
-    const yb=yoloPatient(r);
-    if(yb){ const lying=yb.w>yb.h*1.1; cx=yb.x+yb.w*0.5; cy=yb.y+yb.h*(lying?0.45:0.3);
-            size=Math.max(rsw*0.8, Math.min(yb.w,yb.h)*0.7, 60); }
-  }
+  ARM_EDGES.forEach(([a,b])=>{ const A=r[a],B=r[b]; if(ok(A)&&ok(B)){ g.beginPath(); g.moveTo(A.x,A.y); g.lineTo(B.x,B.y); g.stroke(); } });
+  MAIN.forEach(i=>{ const k=r[i]; if(ok(k)){ g.beginPath(); g.arc(k.x,k.y,7,0,7); g.fill(); } });
+  const rsw=(ok(r[5])&&ok(r[6]))?Math.hypot(r[5].x-r[6].x,r[5].y-r[6].y):0;
+  let cx=null, cy=null, size=0, source='hands';
+  const pat=poses.find((p,i)=>i!==idx);
+  if(pat){ const k=pat.keypoints;
+    if(ok(k[5])&&ok(k[6])){ const sh=mid(k[5],k[6]);
+      if(ok(k[11])&&ok(k[12])){ const hp=mid(k[11],k[12]); cx=sh.x+(hp.x-sh.x)*0.3; cy=sh.y+(hp.y-sh.y)*0.3; } else { cx=sh.x; cy=sh.y; }
+      size=Math.max(Math.hypot(k[5].x-k[6].x,k[5].y-k[6].y), rsw*0.8, 60); source='patient'; } }
+  if(cx===null){ const yb=yoloPatient(r);
+    if(yb){ const lying=yb.w>yb.h*1.1; cx=yb.x+yb.w*0.5; cy=yb.y+yb.h*(lying?0.45:0.3); size=Math.max(rsw*0.8, Math.min(yb.w,yb.h)*0.7, 60); source='patient'; } }
   if(cx===null && ok(r[9]) && ok(r[10])){ const w=mid(r[9],r[10]); cx=w.x; cy=w.y; size=Math.max(rsw*0.7,60); }
   if(cx!==null){
+    target={cx,cy,size,source};
     g.strokeStyle=green; g.lineWidth=4; g.strokeRect(cx-size/2, cy-size/2, size, size);
     g.fillStyle=green; g.font='bold 15px sans-serif'; const t='Compress here', w=g.measureText(t).width+12;
     g.fillRect(cx-size/2, cy-size/2-22, w, 22); g.fillStyle='#000'; g.fillText(t, cx-size/2+6, cy-size/2-6);
   }
 }
-const mid=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
 
+/* ---------- measurement (rescuer wrists, scaled by visible arm length) ---------- */
 function analyse(poses){
   if(!poses.length) return -1;
-  // rescuer = the person whose wrists are most active (largest recent wrist motion); fall back to the first person
   let best=0, bestScore=-1;
   poses.forEach((p,i)=>{ const w=(p.keypoints[9].score+p.keypoints[10].score)/2; if(w>bestScore){bestScore=w;best=i;} });
-  const k=poses[best].keypoints;
-  // use every arm chain (shoulder-elbow-wrist) we can see well; in a side view only one arm may be visible
-  const chains=[[5,7,9],[6,8,10]].filter(c=>Math.min(k[c[0]].score,k[c[1]].score,k[c[2]].score)>=0.25);
-  if(!chains.length) return best;
+  const k=poses[best].keypoints, ok=q=>q.score>=0.25;
+  snap.vis = MAIN.reduce((s,i)=>s+k[i].score,0)/MAIN.length;
+  const chains=[[5,7,9],[6,8,10]].filter(c=>c.every(i=>ok(k[i])));
+  if(!chains.length){ snap.elbow=0; return best; }
   const armPx=chains.reduce((s,c)=>s+Math.hypot(k[c[0]].x-k[c[1]].x,k[c[0]].y-k[c[1]].y)+Math.hypot(k[c[1]].x-k[c[2]].x,k[c[1]].y-k[c[2]].y),0)/chains.length;
   if(armPx<20) return best;
+  snap.elbow=Math.min(...chains.map(c=>{ const a={x:k[c[0]].x-k[c[1]].x,y:k[c[0]].y-k[c[1]].y}, b={x:k[c[2]].x-k[c[1]].x,y:k[c[2]].y-k[c[1]].y};
+    const d=(a.x*b.x+a.y*b.y)/((Math.hypot(a.x,a.y)*Math.hypot(b.x,b.y))||1); return Math.acos(Math.max(-1,Math.min(1,d)))*180/Math.PI; }));
+  snap.handsApart = ok(k[9])&&ok(k[10]) && Math.hypot(k[9].x-k[10].x,k[9].y-k[10].y) > armPx*0.35;
   const wristY=chains.reduce((s,c)=>s+k[c[2]].y,0)/chains.length;
+  const wristX=chains.reduce((s,c)=>s+k[c[2]].x,0)/chains.length;
+  if(target && target.source==='patient'){
+    const dx=(wristX-target.cx)/target.size, dy=(wristY-target.cy)/target.size;
+    snap.patient=true;
+    if(Math.abs(dx)<0.5 && Math.abs(dy)<0.5) snap.placement='centered';
+    else if(Math.abs(dx)>=Math.abs(dy)) snap.placement = dx>0 ? 'left' : 'right';   // direction the hands must move
+    else snap.placement = dy>0 ? 'high' : 'low';
+  } else { snap.patient=false; snap.placement='unknown'; }
+  snap.onChest = snap.placement==='centered' || snap.placement==='unknown';
+  armEma = armEma ? armEma*0.97 + armPx*0.03 : armPx;     // smoothed scale, so arm-length jitter can't cancel real motion
   const t=performance.now()/1000;
-  armEma = armEma ? armEma*0.97 + armPx*0.03 : armPx;   // smoothed scale, so arm-length jitter can't cancel real motion
-  hist.push({t, y: wristY/armEma});
+  hist.push({t, y: wristY/(armLock||armEma)});
   while(hist.length && t-hist[0].t>8) hist.shift();
   detectPeaks();
   return best;
 }
 function detectPeaks(){
   if(hist.length<12) return;
-  // detrend with a 1.2 s moving average, then find local maxima (hands lowest = compression bottom)
   const win=1.2, d=[];
-  for(let i=0;i<hist.length;i++){
-    let s=0,n=0; for(let j=i;j>=0 && hist[i].t-hist[j].t<win;j--){ s+=hist[j].y; n++; }
-    d.push(hist[i].y - s/n);
-  }
-  const i=hist.length-2;
-  if(i<2) return;
-  const isPeak = d[i]>d[i-1] && d[i]>=d[i+1] && d[i]>PEAK_MIN;
-  if(isPeak){
-    const tp=hist[i].t;
-    if(!peaks.length || tp-peaks[peaks.length-1]>0.28){
-      // depth = raw wrist stroke: lowest point now minus highest point in the last 0.7 s (no smoothing, so no shrinkage)
-      let mx=hist[i].y; for(let j=i;j>=0 && tp-hist[j].t<0.3;j--) mx=Math.max(mx,hist[j].y); mx=Math.max(mx,hist[i+1].y);
-      let mn=hist[i].y; for(let j=i-1;j>=0 && tp-hist[j].t<0.7;j--) mn=Math.min(mn,hist[j].y);
-      const amp=mx-mn;
-      if(amp<MIN_AMP) return;                       // too small to be a real compression (jitter)
-      amps.push(amp); if(amps.length>8) amps.shift();
-      peaks.push(tp); if(peaks.length>10) peaks.shift();
-      count++; update();
+  for(let i=0;i<hist.length;i++){ let s=0,n=0; for(let j=i;j>=0 && hist[i].t-hist[j].t<win;j--){ s+=hist[j].y; n++; } d.push(hist[i].y - s/n); }
+  const i=hist.length-2; if(i<2) return;
+  if(!(d[i]>d[i-1] && d[i]>=d[i+1] && d[i]>PEAK_MIN)) return;
+  const tp=hist[i].t;
+  if(peaks.length && tp-peaks[peaks.length-1]<=0.28) return;
+  let mx=hist[i].y; for(let j=i;j>=0 && tp-hist[j].t<0.3;j--) mx=Math.max(mx,hist[j].y); mx=Math.max(mx,hist[i+1].y);
+  let mn=hist[i].y; for(let j=i-1;j>=0 && tp-hist[j].t<0.7;j--) mn=Math.min(mn,hist[j].y);
+  const amp=mx-mn; if(amp<MIN_AMP) return;
+  if(lastPeakY!==null && tp-lastPeakT<1.5){          // recoil: how far the hands return upward relative to the stroke down
+    const down=mx-mn, up=lastPeakY-mn; if(down>0){ recoils.push(Math.max(0,Math.min(1.2,up/down))); if(recoils.length>6) recoils.shift(); } }
+  lastPeakY=mx; lastPeakT=tp;
+  amps.push(amp); if(amps.length>8) amps.shift();
+  peaks.push(tp); if(peaks.length>10) peaks.shift();
+  count++;
+}
+function metrics(){
+  let rate=0; if(peaks.length>=3){ const gaps=[]; for(let i=1;i<peaks.length;i++) gaps.push(peaks[i]-peaks[i-1]); rate=Math.round(60/median(gaps)); }
+  const depth = amps.length>=3 ? median(amps)*ARM_CM : 0;
+  const compressing = peaks.length>0 && performance.now()/1000-peaks[peaks.length-1] < 1.5;
+  return {rate, depth, compressing, rateReady:peaks.length>=3, depthReady:amps.length>=3 && snap.onChest,
+          recoil: recoils.length? median(recoils):0, motion: amps.length? median(amps):0};
+}
+
+/* ---------- coaching engine: ports the iOS RealTimeCPRResponseEngine rules, stable-frame counts and cooldowns ---------- */
+let setup, issueStable, spoken, lastIssueAt, clearFrames, lastCueAt=0;
+function resetEngine(){
+  hist.length=0; peaks=[]; amps=[]; recoils=[]; count=0; lastPeakY=null; lastPeakT=0;
+  setup={step:'center', stable:0, startedAt:null}; issueStable={}; spoken=new Set(); lastIssueAt={}; clearFrames=0; lastCueAt=0;
+}
+const COMPRESS_FIRST=2800, COMPRESS_REPEAT=4500, POSTURE_FIRST=2800, POSTURE_REPEAT=4500, GOOD_FORM=2200;
+function issue(id, key, repeatKey, firstMet, repeatMet, compress){
+  const rep=spoken.has(id), met=rep?repeatMet:firstMet;
+  if(!met){ issueStable[id]=0; return null; }
+  issueStable[id]=(issueStable[id]||0)+1;
+  if(issueStable[id] < (rep?5:3)) return '';                       // present, still confirming (stable frames: 3 first / 5 repeat)
+  const cd = compress ? (rep?COMPRESS_REPEAT:COMPRESS_FIRST) : (rep?POSTURE_REPEAT:POSTURE_FIRST);
+  const now=performance.now(); if(lastIssueAt[id] && now-lastIssueAt[id]<cd) return '';   // present, cooling down: stay quiet
+  lastIssueAt[id]=now; spoken.add(id); return rep?repeatKey:key;
+}
+function placementKey(){ return snap.placement==='left'?'hands_left': snap.placement==='right'?'hands_right':'move_hands_center'; }
+function coachStep(m){
+  if(snap.vis<0.20) return issue('camera','adjust_camera','adjust_camera',true,true,false);
+  const now=performance.now()/1000;
+  if(setup.step!=='done'){
+    if(!setup.startedAt) setup.startedAt=now; const el=now-setup.startedAt;
+    if(setup.step==='center'){
+      if(snap.onChest){ if(++setup.stable>=3){ setup.step='elbows'; setup.stable=0; return 'setup_position_correct'; } return null; }
+      setup.stable=0; return issue('place',placementKey(),placementKey(),true,true,false);
+    }
+    if(setup.step==='elbows'){
+      if(snap.elbow>=G.setupElbowMin){ if(++setup.stable>=3){ setup.step='wrists'; setup.stable=0; } return null; }
+      setup.stable=0; if(el>=12){ setup.step='wrists'; return null; }
+      return issue('elbows','straighten_arms','elbows_still_bent',snap.elbow>0&&snap.elbow<G.elbowMin,snap.elbow>0&&snap.elbow<G.elbowMin-8,false);
+    }
+    if(setup.step==='wrists'){
+      if(!snap.handsApart){ if(++setup.stable>=3){ setup.step='done'; return 'setup_begin_compress'; } return null; }
+      setup.stable=0; if(el>=12){ setup.step='done'; return 'setup_begin_compress'; }
+      return issue('wrists','setup_hands_stack','hands_too_far_apart',true,true,false);
     }
   }
+  const first=(list)=>{ for(const f of list){ const r=f(); if(r!==null) return r; } return null; };   // first issue that is present wins
+  if(m.compressing){                                              // compression metrics first (iOS order)
+    const k=first([
+      ()=> (m.depthReady && m.depth>0 && m.depth<G.depthBelow) ? issue('depthShallow','push_deeper','still_push_deeper',true,m.depth<G.depthBelow-0.3,true) : null,
+      ()=> (m.depthReady && m.depth>G.depthAbove) ? issue('depthDeep','push_lighter','still_push_lighter',true,m.depth>G.depthAbove+0.3,true) : null,
+      ()=> (m.rateReady && m.rate>=10 && m.rate<G.rateBelow) ? issue('speedSlow','push_faster','still_push_faster',true,m.rate<G.rateBelow-5,true) : null,
+      ()=> (m.rateReady && m.rate>G.rateAbove) ? issue('speedFast','push_slower','still_push_slower',true,m.rate>G.rateAbove+5,true) : null ]);
+    if(k!==null){ clearFrames=0; return k||null; }
+  }
+  const p=first([                                                 // then posture
+    ()=> (snap.placement!=='centered' && snap.placement!=='unknown') ? issue('place',placementKey(),placementKey(),true,true,false) : null,
+    ()=> (snap.elbow>0 && snap.elbow<G.elbowMin) ? issue('elbows','straighten_arms','elbows_still_bent',true,snap.elbow<G.elbowMin-8,false) : null,
+    ()=> snap.handsApart ? issue('wrists','setup_hands_stack','hands_too_far_apart',true,true,false) : null ]);
+  if(p!==null){ clearFrames=0; return p||null; }
+  if(++clearFrames>=10){ spoken.clear(); }                        // issue cleared for 10 frames: forget repeat state
+  const t=performance.now();                                      // then pacing
+  if(m.compressing && t-lastCueAt>GOOD_FORM) return 'good_form';
+  if(!m.compressing && snap.onChest && t-lastCueAt>3500) return 'keep_compressing';
+  return null;
 }
-// ---- spoken coaching (uses the phone's own voice) ----
-let voiceOn=true, lastKey='', lastAt=0;
-function say(msg, key, gapMs){
-  if(!voiceOn || !('speechSynthesis' in window)) return;
-  const now=performance.now();
-  if(key===lastKey && now-lastAt<gapMs) return;       // don't nag with the same cue
-  if(speechSynthesis.speaking && now-lastAt<2500) return;
-  try{ speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(msg); u.lang='en-US'; u.rate=1.05; speechSynthesis.speak(u); }catch(e){}
-  lastKey=key; lastAt=now;
+
+/* ---------- UI ---------- */
+function setTile(id, txt, state){ $(id).textContent=txt; const t=$(id).closest('.tile'); t.classList.remove('ok','bad'); if(state) t.classList.add(state); }
+function updateUI(){
+  const m=metrics();
+  setTile('rate', m.rate+' CPM', m.rateReady? (m.rate>=G.rateMin&&m.rate<=G.rateMax?'ok':'bad'):'');
+  setTile('depth', m.depth.toFixed(1)+' cm', m.depthReady? (m.depth>=G.depthMin&&m.depth<=G.depthMax+0.4?'ok':'bad'):'');
+  setTile('elbow', snap.elbow? Math.round(snap.elbow)+'°':'–', snap.elbow? (snap.elbow>=G.elbowMin?'ok':'bad'):'');
+  const hp={centered:'Centered',left:'Too Far Right',right:'Too Far Left',high:'Too Low',low:'Too High',unknown:'–'}[snap.placement];
+  setTile('hands', hp, snap.placement==='centered'?'ok':(snap.placement==='unknown'?'':'bad'));
+  setTile('recoil', recoils.length? (m.recoil>=G.minRecoil?'Full':'Partial'):'–', recoils.length? (m.recoil>=G.minRecoil?'ok':'bad'):'');
+  $('motion').textContent=m.motion.toFixed(3);
+  $('fr').textContent=m.rate; $('fd').textContent=m.depth.toFixed(1); $('fc').textContent=count;
+  const rOK=m.rateReady&&m.rate>=G.rateMin&&m.rate<=G.rateMax, dOK=m.depthReady&&m.depth>=G.depthMin&&m.depth<=G.depthMax+0.4, eOK=snap.elbow>=G.elbowMin;
+  const sc=(rOK?1:0)+(dOK?1:0)+(eOK?1:0);
+  $('mq').textContent = !m.rateReady ? 'Analyzing' : ['Poor','Needs Work','Good','Excellent'][sc];
+  const inR=amps.map(a=>a*ARM_CM).filter(d=>d>=G.depthBelow&&d<=G.depthAbove).length;
+  $('mp').textContent = amps.length? Math.round(inR/amps.length*100)+'%':'0%';
+  $('md').textContent = !m.depthReady ? '–' : (m.depth<G.depthBelow?'Shallow':(m.depth>G.depthAbove?'Deep':'Good'));
+  const conf=Math.round(Math.min(1,snap.vis)*100); $('conf').textContent='Confidence '+conf+'%'; $('pAI').textContent='AI '+conf+'%';
+  post({status:'running', rate:m.rate, depth:Number(m.depth.toFixed(1)), count});
 }
-function median(a){ const b=[...a].sort((x,y)=>x-y), m=b.length>>1; return b.length%2?b[m]:(b[m-1]+b[m])/2; }
-function update(){
-  let rate=0;
-  if(peaks.length>=3){ const gaps=[]; for(let i=1;i<peaks.length;i++) gaps.push(peaks[i]-peaks[i-1]);
-    rate=Math.round(60/median(gaps)); }
-  const depth = amps.length>=3 ? median(amps)*ARM_CM : 0;
-  $('rate').textContent=rate; $('depth').textContent=depth.toFixed(1); $('count').textContent=count;
-  // AHA adult targets: 100-120 compressions/min, depth 5-6 cm (2-2.4 in)
-  let cat='good', msg='Good compressions. Keep going.', gap=14000;
-  if(depth && depth<5){cat='shallow'; msg='Push deeper.'; gap=6000;}
-  else if(rate && rate<100){cat='slow'; msg='Push faster.'; gap=6000;}
-  else if(rate>120){cat='fast'; msg='Push slower.'; gap=6000;}
-  else if(depth>6.5){cat='deep'; msg='Not so deep.'; gap=6000;}
-  $('guide').textContent=msg; lastCat=cat;
-  if(count>=4) say(msg, cat, gap);
-  post({status:'running', rate, depth:Number(depth.toFixed(1)), count, guidance:msg});
-}
+
 async function loop(){
   const v=$('v');
   while(running){
     try{
       const poses = await detector.estimatePoses(v, {flipHorizontal:false});
-      $('people').textContent=Math.max(poses.length, yoloBoxes.length);
-      const r = analyse(poses); draw(poses, r);
+      $('fp').textContent=Math.max(poses.length, yoloBoxes.length);
+      lastPoses=poses; lastIdx=analyse(poses);
+      const m=metrics(); updateUI();
+      const key=coachStep(m);
+      if(key){ lastCueAt=performance.now(); speak(key, key.startsWith('setup_')||key==='adjust_camera'); }
     }catch(e){ log('Frame error: '+e.message); }
     await new Promise(r=>requestAnimationFrame(r));
   }
 }
-// no-motion watchdog
-setInterval(()=>{ if(running && peaks.length && performance.now()/1000-peaks[peaks.length-1]>3){ $('rate').textContent=0; $('guide').textContent='Keep pushing. Hands in the center of the chest.'; lastCat='';
-  say('Keep pushing. Hands in the center of the chest.','pause',8000); } },1000);
+setInterval(()=>{ if(running && peaks.length && performance.now()/1000-peaks[peaks.length-1]>4 && performance.now()-lastCueAt>6000){
+  lastCueAt=performance.now(); speak('keep_compressing',false); } },1000);   // pause watchdog: minimize interruptions
 </script>
 </body>
 </html>
