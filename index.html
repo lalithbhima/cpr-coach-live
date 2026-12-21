@@ -16,6 +16,7 @@
   #v { position:absolute; left:0; top:0; width:2px; height:2px; opacity:0.01; pointer-events:none; }
   #pills { position:absolute; top:10px; left:10px; right:10px; display:flex; flex-wrap:wrap; gap:6px; }
   .pill { font-size:11px; font-weight:700; padding:5px 9px; border-radius:999px; color:#fff; background:rgba(60,60,67,.75); }
+  .pill.off { background:rgba(120,120,128,.55); color:rgba(255,255,255,.8); }
   .pill.live { background:rgba(255,59,48,.9); } .pill.ai { background:rgba(52,199,89,.9); } .pill.m { background:rgba(175,82,222,.9); } .pill.y { background:rgba(255,149,0,.9); }
   #idle { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; color:#fff; padding:20px; }
   #idle b { font-size:18px; } #idle span { color:#c7c7cc; margin-top:6px; font-size:13px; }
@@ -58,7 +59,7 @@
   <div id="cam">
     <video id="v" playsinline muted autoplay></video>
     <canvas id="c"></canvas>
-    <div id="pills"><span class="pill" id="pLive">Standby</span><span class="pill ai" id="pAI" style="display:none"></span><span class="pill m">MoveNet</span><span class="pill y" id="pY" style="display:none">YOLOv11</span></div>
+    <div id="pills"><span class="pill" id="pLive">Standby</span><span class="pill ai" id="pAI" style="display:none"></span><span class="pill m">MoveNet</span><span class="pill off" id="pL">LiDAR · off</span><span class="pill off" id="pV">Apple Vision · off</span><span class="pill off" id="pY">YOLOv11</span></div>
     <div id="idle"><b>Camera ready</b><span>Tap Start Coaching, then point the back camera at the rescuer and patient from the side.</span></div>
     <div id="fs"><div id="fguide" class="glass">Ready to begin.</div>
       <div id="fhud"><div class="glass"><b id="fr">0</b><span>Rate CPM</span></div><div class="glass"><b id="fd">0.0</b><span>Depth cm</span></div><div class="glass"><b id="fc">0</b><span>Compressions</span></div><div class="glass"><b id="fp">0</b><span>People</span></div></div></div>
@@ -248,7 +249,7 @@ async function loadYolo(){
     ort.env.wasm.wasmPaths='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/'; ort.env.wasm.numThreads=1;
     const buf=await (await fetch('yolo11n.onnx')).arrayBuffer();
     yoloSess=await ort.InferenceSession.create(buf,{executionProviders:['wasm']});
-    $('pY').style.display=''; log('YOLOv11 ready.');
+    $('pY').classList.remove('off'); $('pY').classList.add('y'); log('YOLOv11 ready.');
   }catch(e){ yoloSess=null; log('YOLOv11 unavailable ('+(e.message||e)+'). Using MoveNet only.'); }
 }
 function iou(a,b){ const x0=Math.max(a.x,b.x),y0=Math.max(a.y,b.y),x1=Math.min(a.x+a.w,b.x+b.w),y1=Math.min(a.y+a.h,b.y+b.h);
