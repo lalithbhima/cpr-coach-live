@@ -20,6 +20,7 @@
   .tile b { display:block; font-size:20px; }
   .tile span { color:var(--mut); font-size:10px; }
   #go { position:absolute; left:10px; right:10px; bottom:10px; padding:14px; font-size:17px; font-weight:700; border:0; border-radius:14px; color:#fff; background:var(--red); }
+  #vt { position:absolute; top:8px; right:10px; left:auto; bottom:auto; width:auto; padding:7px 12px; font-size:13px; font-weight:700; color:#fff; border:0; }
   #log { position:absolute; left:10px; top:44px; right:10px; max-height:46px; overflow:hidden; color:var(--mut); font:10px ui-monospace,Menlo,monospace; white-space:pre-wrap; text-shadow:0 0 3px #000; pointer-events:none; }
 </style>
 </head>
@@ -28,6 +29,7 @@
   <video id="v" playsinline muted autoplay></video>
   <canvas id="c"></canvas>
   <div id="live" class="glass"><i></i>Live</div>
+  <button id="vt" class="glass" aria-label="Voice on/off">Voice on</button>
   <div id="log">Waiting. Secure context: <span id="sec"></span></div>
   <div id="guide" class="glass">Tap Start Camera, then point the back camera at the rescuer and patient from the side.</div>
   <div id="hud">
@@ -54,7 +56,10 @@ const hist=[];          // {t, y} wrist-mid vertical position in shoulder-width 
 let peaks=[];           // timestamps of compression peaks
 let amps=[];            // peak-to-peak amplitudes (shoulder widths)
 let count=0, lastCat='';
-const SHOULDER_CM=38;   // rough shoulder width used to convert to cm
+const ARM_CM=58;        // average adult shoulder-to-wrist length (upper arm ~31 + forearm ~27 cm): the pixel-to-cm scale
+let armEma=0;
+const PEAK_MIN=0.015;   // detrended peak threshold, in arm lengths
+const MIN_AMP=0.03;     // smallest stroke counted as a compression, in arm lengths (about 1.7 cm)
 
 function post(o){
   try{ if(window.AppInventor && AppInventor.setWebViewString) AppInventor.setWebViewString(JSON.stringify(o)); }catch(e){}
@@ -62,6 +67,7 @@ function post(o){
 
 async function start(){
   $('go').disabled = true;
+  try{ if('speechSynthesis' in window){ const u=new SpeechSynthesisUtterance('Coaching started.'); u.lang='en-US'; speechSynthesis.speak(u); } }catch(e){}
   try{
     if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
       throw new Error('Camera API not available in this view (needs HTTPS and camera access).');
@@ -100,6 +106,7 @@ function stop(){
   post({status:'stopped', count});
 }
 $('go').onclick=start;
+$('vt').onclick=()=>{ voiceOn=!voiceOn; $('vt').textContent=voiceOn?'Voice on':'Voice off'; if(!voiceOn&&'speechSynthesis' in window) speechSynthesis.cancel(); };
 
 const ARM_EDGES=[[5,7],[7,9],[6,8],[8,10],[5,11],[6,12]];   // shoulder-elbow-wrist, shoulder-hip
 const MAIN=[5,6,7,8,9,10,11,12];                             // shoulders, elbows, wrists, hips
@@ -149,11 +156,16 @@ function analyse(poses){
   // rescuer = the person whose wrists are most active (largest recent wrist motion); fall back to the first person
   let best=0, bestScore=-1;
   poses.forEach((p,i)=>{ const w=(p.keypoints[9].score+p.keypoints[10].score)/2; if(w>bestScore){bestScore=w;best=i;} });
-  const k=poses[best].keypoints, ls=k[5], rs=k[6], lw=k[9], rw=k[10];
-  if(Math.min(ls.score,rs.score,lw.score,rw.score)<0.25) return best;
-  const sw=Math.hypot(ls.x-rs.x, ls.y-rs.y)||1;
+  const k=poses[best].keypoints;
+  // use every arm chain (shoulder-elbow-wrist) we can see well; in a side view only one arm may be visible
+  const chains=[[5,7,9],[6,8,10]].filter(c=>Math.min(k[c[0]].score,k[c[1]].score,k[c[2]].score)>=0.25);
+  if(!chains.length) return best;
+  const armPx=chains.reduce((s,c)=>s+Math.hypot(k[c[0]].x-k[c[1]].x,k[c[0]].y-k[c[1]].y)+Math.hypot(k[c[1]].x-k[c[2]].x,k[c[1]].y-k[c[2]].y),0)/chains.length;
+  if(armPx<20) return best;
+  const wristY=chains.reduce((s,c)=>s+k[c[2]].y,0)/chains.length;
   const t=performance.now()/1000;
-  hist.push({t, y: mid(lw,rw).y/sw});
+  armEma = armEma ? armEma*0.97 + armPx*0.03 : armPx;   // smoothed scale, so arm-length jitter can't cancel real motion
+  hist.push({t, y: wristY/armEma});
   while(hist.length && t-hist[0].t>8) hist.shift();
   detectPeaks();
   return best;
@@ -168,28 +180,46 @@ function detectPeaks(){
   }
   const i=hist.length-2;
   if(i<2) return;
-  const isPeak = d[i]>d[i-1] && d[i]>=d[i+1] && d[i]>0.04;
+  const isPeak = d[i]>d[i-1] && d[i]>=d[i+1] && d[i]>PEAK_MIN;
   if(isPeak){
     const tp=hist[i].t;
     if(!peaks.length || tp-peaks[peaks.length-1]>0.28){
-      // trough before this peak gives the amplitude
-      let mn=d[i]; for(let j=i-1;j>=0 && tp-hist[j].t<0.7;j--) mn=Math.min(mn,d[j]);
-      amps.push(d[i]-mn); if(amps.length>8) amps.shift();
+      // depth = raw wrist stroke: lowest point now minus highest point in the last 0.7 s (no smoothing, so no shrinkage)
+      let mx=hist[i].y; for(let j=i;j>=0 && tp-hist[j].t<0.3;j--) mx=Math.max(mx,hist[j].y); mx=Math.max(mx,hist[i+1].y);
+      let mn=hist[i].y; for(let j=i-1;j>=0 && tp-hist[j].t<0.7;j--) mn=Math.min(mn,hist[j].y);
+      const amp=mx-mn;
+      if(amp<MIN_AMP) return;                       // too small to be a real compression (jitter)
+      amps.push(amp); if(amps.length>8) amps.shift();
       peaks.push(tp); if(peaks.length>10) peaks.shift();
       count++; update();
     }
   }
 }
+// ---- spoken coaching (uses the phone's own voice) ----
+let voiceOn=true, lastKey='', lastAt=0;
+function say(msg, key, gapMs){
+  if(!voiceOn || !('speechSynthesis' in window)) return;
+  const now=performance.now();
+  if(key===lastKey && now-lastAt<gapMs) return;       // don't nag with the same cue
+  if(speechSynthesis.speaking && now-lastAt<2500) return;
+  try{ speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(msg); u.lang='en-US'; u.rate=1.05; speechSynthesis.speak(u); }catch(e){}
+  lastKey=key; lastAt=now;
+}
+function median(a){ const b=[...a].sort((x,y)=>x-y), m=b.length>>1; return b.length%2?b[m]:(b[m-1]+b[m])/2; }
 function update(){
   let rate=0;
   if(peaks.length>=3){ const gaps=[]; for(let i=1;i<peaks.length;i++) gaps.push(peaks[i]-peaks[i-1]);
-    const avg=gaps.reduce((a,b)=>a+b,0)/gaps.length; rate=Math.round(60/avg); }
-  const depth = amps.length? (amps.reduce((a,b)=>a+b,0)/amps.length)*SHOULDER_CM : 0;
+    rate=Math.round(60/median(gaps)); }
+  const depth = amps.length>=3 ? median(amps)*ARM_CM : 0;
   $('rate').textContent=rate; $('depth').textContent=depth.toFixed(1); $('count').textContent=count;
-  let cat='good', msg='Good rate. Keep going.';
-  if(rate && rate<100){cat='slow'; msg='Push faster.';} else if(rate>120){cat='fast'; msg='Push slower.';}
-  else if(depth && depth<5){cat='shallow'; msg='Push harder.';}
-  if(cat!==lastCat){ $('guide').textContent=msg; lastCat=cat; }
+  // AHA adult targets: 100-120 compressions/min, depth 5-6 cm (2-2.4 in)
+  let cat='good', msg='Good compressions. Keep going.', gap=14000;
+  if(depth && depth<5){cat='shallow'; msg='Push deeper.'; gap=6000;}
+  else if(rate && rate<100){cat='slow'; msg='Push faster.'; gap=6000;}
+  else if(rate>120){cat='fast'; msg='Push slower.'; gap=6000;}
+  else if(depth>6.5){cat='deep'; msg='Not so deep.'; gap=6000;}
+  $('guide').textContent=msg; lastCat=cat;
+  if(count>=4) say(msg, cat, gap);
   post({status:'running', rate, depth:Number(depth.toFixed(1)), count, guidance:msg});
 }
 async function loop(){
@@ -204,7 +234,8 @@ async function loop(){
   }
 }
 // no-motion watchdog
-setInterval(()=>{ if(running && peaks.length && performance.now()/1000-peaks[peaks.length-1]>3){ $('rate').textContent=0; $('guide').textContent='Keep pushing. Hands in the center of the chest.'; lastCat=''; } },1000);
+setInterval(()=>{ if(running && peaks.length && performance.now()/1000-peaks[peaks.length-1]>3){ $('rate').textContent=0; $('guide').textContent='Keep pushing. Hands in the center of the chest.'; lastCat='';
+  say('Keep pushing. Hands in the center of the chest.','pause',8000); } },1000);
 </script>
 </body>
 </html>
