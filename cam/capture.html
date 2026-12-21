@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>CPR Coach camera link</title>
+<style>
+  html,body{margin:0;height:100%;background:#000;color:#fff;font:13px -apple-system,system-ui,sans-serif;overflow:hidden}
+  #v{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+  #s{position:absolute;left:8px;right:8px;bottom:6px;text-shadow:0 1px 2px #000}
+  #b{position:absolute;inset:0;margin:auto;width:170px;height:44px;border:0;border-radius:22px;background:#ff3b30;color:#fff;font:600 15px system-ui;display:none}
+</style>
+</head>
+<body>
+<!--
+  Camera link only. It opens the back camera and sends JPEG frames to the API.
+  No detection, no scoring, no voice and no screens: all of that is App Inventor blocks.
+  Address: capture.html?api=https://your-api&sid=SESSIONID[&fps=8][&w=480]
+-->
+<video id="v" playsinline muted autoplay></video>
+<canvas id="c" hidden></canvas>
+<div id="s">Starting camera...</div>
+<button id="b">Start camera</button>
+<script>
+const q = new URLSearchParams(location.search);
+const API = (q.get('api') || '').replace(/\/+$/, '');
+const SID = q.get('sid') || '';
+const FPS = Math.min(15, Math.max(1, +q.get('fps') || 8));
+const W = Math.min(960, Math.max(240, +q.get('w') || 480));
+const $ = id => document.getElementById(id);
+const v = $('v'), c = $('c'), st = $('s'), btn = $('b');
+let running = false, sent = 0, t0 = 0, fails = 0;
+const say = t => { st.textContent = t; };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+async function start() {
+  if (!API || !SID) { say('Missing api or sid in the address.'); return; }
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }
+    });
+    v.srcObject = s;
+    await v.play();
+    btn.style.display = 'none';
+    if (!running) { running = true; loop(); }
+  } catch (e) {
+    say('Camera error: ' + (e.name || '') + ' ' + (e.message || ''));
+    btn.style.display = 'block';
+  }
+}
+btn.onclick = start;
+
+async function loop() {
+  const gap = 1000 / FPS;
+  t0 = performance.now(); sent = 0;
+  while (running) {
+    const a = performance.now();
+    if (v.readyState >= 2 && v.videoWidth) {
+      const h = Math.round(W * v.videoHeight / v.videoWidth);
+      if (c.width !== W || c.height !== h) { c.width = W; c.height = h; }
+      c.getContext('2d').drawImage(v, 0, 0, W, h);
+      const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.6));
+      try {
+        const r = await fetch(API + '/frame?sid=' + encodeURIComponent(SID),
+          { method: 'POST', headers: { 'Content-Type': 'image/jpeg', 'ngrok-skip-browser-warning': '1' }, body: blob });
+        if (!r.ok) throw new Error('server ' + r.status);
+        sent++; fails = 0;
+        say('Sending frames · ' + (sent / ((performance.now() - t0) / 1000)).toFixed(1) + ' fps');
+      } catch (e) {
+        fails++;
+        say('Cannot reach the server (' + (e.message || e) + '). Retrying...');
+        await sleep(Math.min(3000, 500 * fails));
+      }
+    }
+    const wait = gap - (performance.now() - a);
+    if (wait > 0) await sleep(wait);
+  }
+}
+start();
+</script>
+</body>
+</html>
