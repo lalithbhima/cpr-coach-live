@@ -46,13 +46,27 @@
   body.full .card, body.full #disc, body.full .mh, body.full #grid, body.full #log { display:none; }
   body.full #fs { display:block; }
   #fs { display:none; position:absolute; inset:0; pointer-events:none; }
-  .glass { background:rgba(28,28,32,.72); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); border-radius:14px; color:#fff; }
-  #fguide { position:absolute; left:10px; right:10px; bottom:150px; padding:12px 14px; font-weight:800; font-size:18px; text-align:center; }
-  #fhud { position:absolute; left:10px; right:10px; bottom:70px; display:grid; grid-template-columns:repeat(4,1fr); gap:6px; }
-  #fhud div { padding:7px 3px; text-align:center; } #fhud b { display:block; font-size:19px; } #fhud span { font-size:10px; color:#d0d0d6; }
-  body.full #btns { position:absolute; left:10px; right:10px; bottom:8px; z-index:5; margin:0; }
-  body.full #cal, body.full #rst { display:none; }
-  body.full #go { flex:1; }
+  .glass { background:rgba(50,50,54,.62); -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px); border-radius:22px; color:#fff; }
+  .gc { position:absolute; top:max(12px,env(safe-area-inset-top)); width:44px; height:44px; border-radius:50%; padding:0; background:rgba(60,60,67,.62); -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px); color:#fff; font-size:20px; font-weight:600; pointer-events:auto; display:flex; align-items:center; justify-content:center; }
+  #fx { left:14px; } #fsp { right:14px; } .gc svg { width:24px; height:24px; } #fsp.mute { opacity:.45; }
+  #ftop { position:absolute; top:max(10px,env(safe-area-inset-top)); left:50%; transform:translateX(-50%); background:rgba(60,60,67,.62); -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px); border-radius:22px; padding:6px 18px; text-align:center; color:#fff; white-space:nowrap; }
+  #ftop b { display:flex; align-items:center; justify-content:center; gap:6px; font-size:15px; } #fdot { width:8px; height:8px; border-radius:50%; background:#ff3b30; display:none; } body.live #fdot { display:block; }
+  #ftop small { display:block; font-size:12px; color:#d0d0d6; margin-top:1px; }
+  #fbot { position:absolute; left:12px; right:12px; bottom:calc(max(14px,env(safe-area-inset-bottom)) + 68px); display:flex; flex-direction:column; gap:10px; }
+  #fguide { display:flex; align-items:center; gap:10px; padding:13px 16px; font-weight:600; font-size:16px; line-height:1.25; }
+  .rd { width:12px; height:12px; border-radius:50%; border:2px solid #ff3b30; flex:none; }
+  #fhud { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
+  .ft { background:rgba(50,50,54,.62); -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px); border:1.5px solid rgba(255,255,255,.10); border-radius:18px; padding:10px 2px 8px; min-height:84px; text-align:center; color:#fff; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; }
+  .ft svg { width:22px; height:22px; } .fv { font-size:22px; font-weight:800; line-height:1.1; } .fv small { font-size:13px; font-weight:700; } .fcap { font-size:11px; color:#c7c7cc; }
+  #t3 .fv { font-size:19px; } .ft.ok { border-color:rgba(52,199,89,.9); } .ft.bad { border-color:rgba(255,59,48,.85); }
+  .trk { height:6px; background:rgba(255,255,255,.28); border-radius:3px; overflow:hidden; } #fbf { height:100%; width:0; background:#ff3b30; border-radius:3px; transition:width .25s; }
+  #fbar { text-align:center; } #fbar small { display:block; font-size:12px; color:#fff; margin-top:6px; }
+  body.full #btns { position:absolute; left:12px; right:12px; bottom:max(14px,env(safe-area-inset-bottom)); z-index:5; margin:0; }
+  body.full #cal, body.full #rst, body.full #pills { display:none; }
+  body.full #go { flex:1; height:54px; border-radius:27px; background:var(--red); font-size:18px; }
+  body.full #go.stop { background:var(--red); }
+  body.full #go::before { content:'\25B6'; font-size:14px; margin-right:10px; }
+  body.full #go.stop::before { content:''; display:inline-block; width:22px; height:22px; border:2px solid #fff; border-radius:50%; margin-right:10px; vertical-align:-6px; background:linear-gradient(#fff,#fff) center/8px 8px no-repeat; }
 </style>
 </head>
 <body>
@@ -62,8 +76,22 @@
     <canvas id="c"></canvas>
     <div id="pills"><span class="pill" id="pLive">Standby</span><span class="pill ai" id="pAI" style="display:none"></span><span class="pill m">MoveNet</span><span class="pill l" id="pL">LiDAR</span><span class="pill a" id="pV">Apple Vision</span><span class="pill y" id="pY">YOLOv11</span></div>
     <div id="idle"><b>Camera ready</b><span>Tap Start Coaching, then point the back camera at the rescuer and patient from the side.</span></div>
-    <div id="fs"><div id="fguide" class="glass">Ready to begin.</div>
-      <div id="fhud"><div class="glass"><b id="fr">0</b><span>Rate CPM</span></div><div class="glass"><b id="fd">0.0</b><span>Depth cm</span></div><div class="glass"><b id="fc">0</b><span>Compressions</span></div><div class="glass"><b id="fp">0</b><span>People</span></div></div></div>
+    <div id="fs">
+      <button id="fx" class="gc" aria-label="Close">&#10005;</button>
+      <div id="ftop"><b><i id="fdot"></i><span id="flive">Standby</span></b><small id="fai">AI 0%</small></div>
+      <button id="fsp" class="gc" aria-label="Voice"><svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9H3z" fill="#ff3b30"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="#ff3b30" stroke-width="2" stroke-linecap="round"/></svg></button>
+      <div id="fbot">
+        <div id="fguide" class="glass"><i class="rd"></i><span id="fgt">Ready to begin.</span></div>
+        <div id="fhud">
+          <div class="ft" id="t1"><svg viewBox="0 0 24 24"><path d="M8 21l2-16h4l2 16z" fill="none" stroke="#ff9f0a" stroke-width="2" stroke-linejoin="round"/><path d="M12 17l4-9" stroke="#ff9f0a" stroke-width="2" stroke-linecap="round"/></svg><div class="fv"><span id="fr">0</span><small> CPM</small></div><div class="fcap">100&ndash;120</div></div>
+          <div class="ft" id="t2"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 11l5 5 5-5M5 20h14" fill="none" stroke="#ff9f0a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><div class="fv"><span id="fd">0.0</span><small> cm</small></div><div class="fcap">5&ndash;6</div></div>
+          <div class="ft" id="t3"><svg viewBox="0 0 24 24"><path d="M7 11V6a1.3 1.3 0 0 1 2.6 0v4M9.6 10V4.5a1.3 1.3 0 0 1 2.6 0V10M12.2 10V5a1.3 1.3 0 0 1 2.6 0v6M14.8 11V8a1.3 1.3 0 0 1 2.6 0v6.5c0 3.5-2.5 6-5.8 6-2.6 0-4.1-1.3-5.4-3.4L4 13.5a1.3 1.3 0 0 1 2.2-1.3L7 13.5" fill="none" stroke="#34c759" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><div class="fv" id="fh">&ndash;</div></div>
+          <div class="ft" id="t4"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8.5" fill="none" stroke="#ff9f0a" stroke-width="2"/><path d="M12 13l3.5-4" stroke="#ff9f0a" stroke-width="2" stroke-linecap="round"/></svg><div class="fv"><span id="fpr">0</span><small> %</small></div></div>
+        </div>
+        <div id="fbar"><div class="trk"><div id="fbf"></div></div><small id="fbt">Rate 0 CPM</small></div>
+      </div>
+      <div style="display:none"><span id="fc">0</span><span id="fp">0</span></div>
+    </div>
   </div>
 
   <div class="card">
@@ -94,7 +122,9 @@
 <script>
 const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
+if (Q.get('close')) { document.body.className=''; document.body.style.background='#000'; document.body.innerHTML='<p style="color:#fff;padding:40px;font:18px -apple-system,sans-serif">Closing&hellip;</p>'; throw new Error('closing'); }
 if (Q.get('mode') === 'full') document.body.classList.add('full');
+new MutationObserver(()=>{ $('fgt').textContent=$('guide').textContent; }).observe($('guide'),{childList:true,characterData:true,subtree:true});
 const logEl = $('log');
 function log(m){ logEl.textContent = (new Date().toLocaleTimeString()+'  '+m+'\n'+logEl.textContent).slice(0,500); }
 $('sec').textContent = String(window.isSecureContext);
@@ -126,7 +156,7 @@ function setupAudio(){
 }
 function speak(key, urgent){
   const msg = TEXT[key] || '';
-  $('guide').textContent = msg; $('fguide').textContent = msg;
+  $('guide').textContent = msg;
   const now = performance.now();
   if(key===lastKey && now-lastAt < 850) return;
   if(!voiceOk || !audioEl) return;
@@ -212,7 +242,7 @@ async function start(){
     const v=$('v'); v.srcObject=stream; await v.play();
     $('c').width=v.videoWidth; $('c').height=v.videoHeight;
     log('Camera OK '+v.videoWidth+'x'+v.videoHeight+'. Loading MoveNet…');
-    $('idle').style.display='none'; $('pLive').textContent='● Live'; $('pLive').classList.add('live'); $('pAI').style.display='';
+    $('idle').style.display='none'; $('pLive').textContent='● Live'; $('pLive').classList.add('live'); document.body.classList.add('live'); $('flive').textContent='Live'; $('pAI').style.display='';
     await tf.ready();
     detector = await poseDetection.createDetector(poseDetection.SupportedModels.MoveNet,
       {modelType: poseDetection.movenet.modelType.MULTIPOSE_LIGHTNING, enableTracking:true});
@@ -231,10 +261,12 @@ async function start(){
 function stop(){
   running=false; recFinish(); if(stream) stream.getTracks().forEach(t=>t.stop());
   $('go').textContent='Start Coaching'; $('go').classList.remove('stop'); $('go').onclick=start;
-  $('pLive').textContent='Standby'; $('pLive').classList.remove('live'); $('idle').style.display='';
+  $('pLive').textContent='Standby'; $('pLive').classList.remove('live'); document.body.classList.remove('live'); $('flive').textContent='Standby'; $('idle').style.display='';
   post({status:'stopped', count});
 }
 $('go').onclick=start;
+$('fx').onclick=()=>{ try{ if(running) stop(); }catch(e){} location.href=location.pathname+'?close=1'; };
+$('fsp').onclick=()=>{ voiceOk=!voiceOk; $('fsp').classList.toggle('mute',!voiceOk); if(!voiceOk && audioEl){ try{ audioEl.pause(); }catch(e){} } };
 $('rst').onclick=()=>{ resetEngine(); updateUI(); $('guide').textContent='Ready to begin.'; log('Session reset.'); };
 $('cal').onclick=()=>{
   if(!running){ $('guide').textContent='Start coaching first, then tap Calibrate.'; return; }
@@ -454,6 +486,11 @@ function updateUI(){
   const inR=amps.map(a=>a*ARM_CM).filter(d=>d>=G.depthBelow&&d<=G.depthAbove).length;
   $('mp').textContent = amps.length? Math.round(inR/amps.length*100)+'%':'0%';
   $('md').textContent = !m.depthReady ? '–' : (m.depth<G.depthBelow?'Shallow':(m.depth>G.depthAbove?'Deep':'Good'));
+  $('fh').textContent=hp; $('fpr').textContent=$('mp').textContent.replace('%',''); $('fai').textContent='AI '+Math.round(Math.min(1,snap.vis)*100)+'%';
+  $('fbf').style.width=Math.min(100,m.rate/150*100)+'%'; $('fbt').textContent='Rate '+m.rate+' CPM';
+  const ftS=(id,st)=>{ const e=$(id); e.classList.remove('ok','bad'); if(st) e.classList.add(st); };
+  ftS('t1', m.rateReady?(m.rate>=G.rateMin&&m.rate<=G.rateMax?'ok':'bad'):''); ftS('t2', m.depthReady?(m.depth>=G.depthMin&&m.depth<=G.depthMax+0.4?'ok':'bad'):'');
+  ftS('t3', snap.placement==='centered'?'ok':(snap.placement==='unknown'?'':'bad'));
   const conf=Math.round(Math.min(1,snap.vis)*100); $('conf').textContent='Confidence '+conf+'%'; $('pAI').textContent='AI '+conf+'%';
   post({status:'running', rate:m.rate, depth:Number(m.depth.toFixed(1)), count});
 }
