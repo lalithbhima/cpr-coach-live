@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>CPR Progress</title>
+<style>
+  :root { --bg:#FAF2F5; --card:#fff; --red:#ff3b30; --txt:#1c1c1e; --mut:#8e8e93; --blue:#0a84ff; --green:#34c759; --orange:#ff9500; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; background:var(--bg); color:var(--txt); font:15px -apple-system,Helvetica,Arial,sans-serif; }
+  #app { padding:8px 14px 28px; max-width:560px; margin:0 auto; }
+  h1 { font-size:26px; margin:6px 0 4px; } h2 { font-size:17px; margin:0 0 10px; }
+  .sub { color:var(--mut); font-size:13px; margin:0 0 12px; }
+  .card { background:var(--card); border-radius:18px; padding:14px; margin:0 0 12px; box-shadow:0 1px 4px rgba(0,0,0,.06); }
+  .big { font-size:54px; font-weight:800; line-height:1; } .big small { font-size:15px; font-weight:600; color:var(--mut); }
+  .row { display:flex; justify-content:space-between; gap:10px; padding:7px 0; border-bottom:1px solid #f0f0f2; } .row:last-child { border:0; }
+  .row b { text-align:right; } .mut { color:var(--mut); } .small { font-size:12px; }
+  .good { color:var(--green); } .bad { color:var(--red); }
+  .btn { display:block; width:100%; border:0; border-radius:14px; padding:13px; font:700 16px -apple-system,Helvetica,sans-serif; background:var(--red); color:#fff; margin-top:10px; text-align:center; }
+  .btn.light { background:#fff; color:var(--red); box-shadow:0 1px 4px rgba(0,0,0,.08); }
+  .back { background:none; border:0; color:var(--red); font:700 16px -apple-system,Helvetica,sans-serif; padding:6px 0 10px; }
+  .item { display:block; width:100%; text-align:left; background:#f7f7f9; border:0; border-radius:14px; padding:11px 12px; margin:0 0 8px; font:15px -apple-system,Helvetica,sans-serif; color:var(--txt); }
+  .item .t { font-weight:700; } .item .m { color:var(--mut); font-size:13px; margin-top:2px; }
+  .badge { float:right; font-weight:800; color:var(--red); font-size:20px; }
+  svg { width:100%; height:auto; display:block; } .axis { font-size:10px; fill:#8e8e93; }
+  .ai { white-space:pre-wrap; line-height:1.45; }
+  .empty { text-align:center; color:var(--mut); padding:18px 6px; }
+  textarea { width:100%; height:140px; font:11px monospace; }
+</style></head>
+<body><div id="app"></div>
+<script>
+const $app=document.getElementById('app');
+const SKEY='cpr_sessions', CKEY='cpr_calibrations';
+let storageOK=true;
+function lsGet(k){ try{ return JSON.parse(localStorage.getItem(k)||'[]'); }catch(e){ storageOK=false; return []; } }
+function lsSet(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){ storageOK=false; } }
+const P=new URLSearchParams(location.search), view=P.get('view')||'progress';
+
+/* OpenRouter key arrives (optionally) in the URL fragment from the App Inventor screen: kept only in this tab's session storage, stripped from the address, never saved. */
+try{ const m=/[#&]k=([^&]+)/.exec(location.hash); if(m){ sessionStorage.setItem('k', decodeURIComponent(m[1])); history.replaceState(null,'',location.pathname+location.search); } }catch(e){}
+const orKey=()=>{ try{ return sessionStorage.getItem('k')||''; }catch(e){ return ''; } };
+
+/* ---------- iOS English strings ---------- */
+const S={
+ mistake:{move_hands_center:'Move hands to the center of the chest.',straighten_arms:'Lock your elbows straight.',push_deeper:'Push deeper.',ease_depth:'Ease depth slightly — avoid over-compression.',push_faster:'Push faster.',push_slower:'Push slower.',full_recoil:'Allow full chest recoil between compressions.',good_form:'Good form. Keep compressing.'},
+ tip:{progress_tip_hands:'Keep both wrists inside the chest target before starting compressions.',progress_tip_elbows:'Keep your elbows locked and stack your shoulders above your hands.',progress_tip_depth:'Use your upper body weight to reach the target depth.',progress_tip_ease_depth:'Reduce force slightly while keeping the same rhythm.',progress_tip_rate_fast:'Aim for a steady rhythm between 100 and 120 compressions per minute.',progress_tip_rate_slow:'Slow down slightly and keep a controlled rhythm.',progress_tip_recoil:'Let the chest fully rise between compressions.',progress_tip_keep_going:"Keep practicing with the same form — you're building muscle memory."}
+};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmtDT=t=>new Date(t).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+const fmtT=t=>new Date(t).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
+const fmtDur=s=>Math.floor(s/60)+'m '+String(s%60).padStart(2,'0')+'s';
+const peer=sc=>Math.min(99,Math.max(5,Math.floor(sc*0.88+8)));
+const pct=x=>Math.round(x*100)+'%';
+const sessions=()=>lsGet(SKEY), cals=()=>lsGet(CKEY);
+
+/* ---------- charts (inline SVG) ---------- */
+function chart(vals, o){
+  const W=320,H=130,L=30,R=8,T=8,B=18, n=vals.length;
+  if(!n) return '<div class="empty small">No data</div>';
+  const x=i=>L+(n===1?(W-L-R)/2:i*(W-L-R)/(n-1)), y=v=>T+(1-(Math.min(o.max,Math.max(o.min,v))-o.min)/(o.max-o.min))*(H-T-B);
+  let g='';
+  for(const tv of [o.min,(o.min+o.max)/2,o.max]) g+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y(tv)+'" y2="'+y(tv)+'" stroke="#eee"/><text class="axis" x="'+(L-4)+'" y="'+(y(tv)+3)+'" text-anchor="end">'+Math.round(tv)+'</text>';
+  if(o.band) g+='<rect x="'+L+'" y="'+y(o.band[1])+'" width="'+(W-L-R)+'" height="'+Math.max(2,y(o.band[0])-y(o.band[1]))+'" fill="'+o.color+'" opacity="0.12"/>';
+  const pts=vals.map((v,i)=>x(i).toFixed(1)+','+y(v).toFixed(1)).join(' ');
+  g+='<polyline fill="none" stroke="'+o.color+'" stroke-width="2.5" stroke-linejoin="round" points="'+pts+'"/>';
+  if(n<=14) vals.forEach((v,i)=>{ g+='<circle cx="'+x(i)+'" cy="'+y(v)+'" r="3.2" fill="'+o.color+'"/>'; });
+  if(o.xl) g+='<text class="axis" x="'+L+'" y="'+(H-3)+'">'+o.xl[0]+'</text><text class="axis" x="'+(W-R)+'" y="'+(H-3)+'" text-anchor="end">'+o.xl[1]+'</text>';
+  return '<svg viewBox="0 0 '+W+' '+H+'">'+g+'</svg>';
+}
+function go(q){ location.href='progress.html?'+q; }
+window.go=go;
+
+/* ---------- PROGRESS ---------- */
+function renderProgress(){
+  const ss=sessions(), cs=cals();
+  let h='<h1>Progress</h1><p class="sub">Scores, charts, and session history</p>';
+  const recent=ss.slice(0,5), agg=recent.length? recent.reduce((a,s)=>a+s.score,0)/recent.length : 0;
+  h+='<div class="card"><h2>CPR Progress Score</h2>';
+  if(!ss.length){
+    h+='<div class="big">0<small> training score</small></div><p class="mut">Complete a live coaching session to start tracking your progress.</p>';
+  }else{
+    h+='<div class="big">'+Math.round(agg)+'<small> training score</small></div>';
+    if(ss.length>=2){ const d=ss[0].score-ss[1].score; if(Math.round(d)>0) h+='<p class="good"><b>Improved '+Math.round(d)+'% from last session</b></p>'; }
+    h+='<p class="mut">Estimated top '+peer(ss[0].score)+'% among dedicated trainees</p>';
+  }
+  h+='</div>';
+  if(ss.length){
+    const L=ss[0];
+    h+='<div class="card"><h2>Latest Session</h2>'+
+      '<div class="row"><span class="mut">'+fmtDT(L.start)+' → '+fmtT(L.end)+'</span><b>'+fmtDur(L.duration)+'</b></div>'+
+      '<div class="row"><span>Hands Centered</span><b>'+pct(L.target)+'</b></div>'+
+      '<div class="row"><span>Elbows Locked</span><b>'+pct(L.elbowAcc)+'</b></div>'+
+      '<div class="row"><span>Main Fix</span><b>'+esc(S.mistake[L.mistake]||'')+'</b></div>'+
+      '<button class="btn" onclick="go(\'view=detail&id='+L.id+'\')">View Detailed Analysis</button></div>';
+    const pts=ss.slice(0,12).reverse().map(s=>s.score);
+    h+='<div class="card"><h2>Overall Score Across Sessions</h2>'+chart(pts,{min:0,max:100,color:'#ff3b30',xl:['oldest','latest']})+'</div>';
+  }
+  const last=cs[0];
+  h+='<div class="card"><h2>Calibration Profile</h2>'+
+     '<div class="row"><span>Personalized Depth Calibration</span><b>'+(cs.length?'Yes':'No')+'</b></div>'+
+     (last?'<div class="row"><span class="mut">Last calibrated</span><b>'+fmtDT(last.date)+'</b></div>':'')+
+     '<button class="btn light" onclick="go(\'view=calibration\')">View Calibration History</button></div>';
+  h+='<div class="card"><h2>Saved Practice Sessions</h2>';
+  if(!ss.length) h+='<p class="empty">No saved sessions yet. Start and stop a live coaching session to record one.</p>';
+  ss.forEach(s=>{
+    h+='<button class="item" onclick="go(\'view=detail&id='+s.id+'\')"><span class="badge">'+Math.round(s.score)+'</span>'+
+       '<div class="t">'+fmtDT(s.start)+' → '+fmtT(s.end)+'</div>'+
+       '<div class="m">Score '+Math.round(s.score)+' · '+s.avgCPM+' CPM · '+s.avgDepth.toFixed(1)+' cm</div>'+
+       '<div class="m">Main fix: '+esc(S.mistake[s.mistake]||'')+'</div></button>';
+  });
+  h+='<button class="btn light" onclick="exportData()">Export Session Data</button><div id="exp"></div></div>';
+  if(!storageOK) h+='<p class="empty small">Saving is unavailable in this view, so sessions can\'t be stored.</p>';
+  $app.innerHTML=h;
+}
+function exportData(){
+  const ss=sessions(); const box=document.getElementById('exp');
+  if(!ss.length){ box.innerHTML='<p class="mut small">No sessions to export yet. Complete a live coaching session first.</p>'; return; }
+  const txt=JSON.stringify(ss.map(s=>Object.assign({},s,{frames:undefined})),null,1);
+  if(navigator.share){ navigator.share({title:'CPR sessions',text:txt}).catch(()=>{}); }
+  else box.innerHTML='<p class="mut small">Select and copy:</p><textarea readonly>'+esc(txt)+'</textarea>';
+}
+window.exportData=exportData;
+
+/* ---------- SESSION DETAIL ---------- */
+function ruleSummary(s, prev){
+  const p=[];
+  p.push(s.avgCPM>=100&&s.avgCPM<=120 ? 'Compression rate stayed within the 100–120 CPM target range.' : (s.avgCPM<100 ? 'Compression rate was below the recommended 100–120 CPM range.' : 'Compression rate ran above the recommended 100–120 CPM range.'));
+  p.push(s.avgDepth>=5&&s.avgDepth<=6 ? 'Estimated depth was near the 5–6 cm guideline.' : (s.avgDepth<5 ? 'Depth was inconsistent and often too shallow.' : 'Depth occasionally exceeded the upper guideline — ease force slightly.'));
+  p.push('Hands were on the chest target about '+Math.round(s.target*100)+'% of tracked frames.');
+  if(s.elbowAcc<0.7) p.push('Elbows bent during several compression cycles — stack shoulders over hands.');
+  if(s.recoilAcc<0.7) p.push('Allow fuller chest recoil between compressions.');
+  if(prev){ const d=s.score-prev.score; if(d>3) p.push('Overall score improved '+Math.round(d)+' points from your previous session.'); else if(d<-3) p.push('Compared to your last session, form dipped slightly — review the main fix below.'); }
+  p.push('Focus next: '+S.tip[s.tip]);
+  return p.join(' ');
+}
+function llmPrompt(s, ss){
+  const f=s.frames||[]; const best=f.length?f.reduce((a,b)=>b.pressure>a.pressure?b:a):null, worst=f.length?f.reduce((a,b)=>b.pressure<a.pressure?b:a):null;
+  const ctx=ss.slice(1,6).map(x=>'score '+Math.round(x.score)+', '+x.avgCPM+' CPM, '+x.avgDepth.toFixed(1)+' cm').join('; ')||'none';
+  return 'Analyze this CPR practice session for a training app. Write 3–5 sentences in plain, encouraging language. Mention rate, depth, hand placement, elbows, and recoil. End with one concrete focus for next time. Do not diagnose medical conditions. Do not cite AHA or Red Cross.\n\n'+
+   'Duration: '+s.duration+' s\nOverall score: '+Math.round(s.score)+'\nAverage rate: '+s.avgCPM+' CPM (best '+s.bestCPM+')\nAverage depth: '+s.avgDepth.toFixed(1)+' cm\nDepth consistency: '+pct(s.depthCons)+
+   '\nHand placement accuracy: '+pct(s.handAcc)+'\nElbow lock accuracy: '+pct(s.elbowAcc)+'\nRecoil accuracy: '+pct(s.recoilAcc)+'\nHands on target: '+pct(s.target)+'\nCalibration used: '+(s.calUsed?'yes':'no')+
+   '\nMain issue: '+s.mistake+'\nPrevious sessions: '+ctx+(best?'\nBest moment: t='+best.t+'s, '+best.cpm+' CPM, '+best.depth+' cm':'')+(worst?'\nWeakest moment: t='+worst.t+'s, '+worst.cpm+' CPM, '+worst.depth+' cm':'');
+}
+async function fillSummary(id){
+  const ss=sessions(), i=ss.findIndex(x=>x.id===id); if(i<0) return; const s=ss[i], box=document.getElementById('aiBox'); if(!box) return;
+  if(s.ai){ box.textContent=s.ai; return; }
+  let text='';
+  const key=orKey();
+  if(key){
+    try{
+      const ctl=new AbortController(); const to=setTimeout(()=>ctl.abort(),20000);
+      const r=await fetch('https://openrouter.ai/api/v1/chat/completions',{method:'POST',signal:ctl.signal,headers:{'Authorization':'Bearer '+key,'Content-Type':'application/json'},
+        body:JSON.stringify({model:'openrouter/free',max_tokens:320,temperature:0.35,messages:[
+          {role:'system',content:'You are CPR Coach analytics. Summarize practice session metrics for the rescuer. Be specific, calm, and actionable. Plain text only.'},
+          {role:'user',content:llmPrompt(s,ss)}]})});
+      clearTimeout(to);
+      const j=await r.json(); text=((j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content)||'').trim();
+    }catch(e){ text=''; }
+  }
+  if(!text) text=ruleSummary(s, ss[i+1]);
+  s.ai=text; ss[i]=s; lsSet(SKEY,ss); box.textContent=text;
+}
+function renderDetail(){
+  const ss=sessions(), s=ss.find(x=>x.id===P.get('id'));
+  if(!s){ $app.innerHTML='<button class="back" onclick="go(\'view=progress\')">‹ Progress</button><p class="empty">Session not found.</p>'; return; }
+  const f=s.frames||[], T=f.map(x=>x.t);
+  const xl=['0s', Math.round(T.length?T[T.length-1]:s.duration)+'s'];
+  const best=f.length?f.reduce((a,b)=>b.pressure>a.pressure?b:a):null, worst=f.length?f.reduce((a,b)=>b.pressure<a.pressure?b:a):null;
+  const mom=m=>'t='+m.t+'s · '+m.cpm+' CPM · '+Number(m.depth).toFixed(1)+' cm · '+m.elbow+'°';
+  let h='<button class="back" onclick="go(\'view=progress\')">‹ Progress</button><h1>Session Analysis</h1><p class="sub">'+fmtDT(s.start)+' → '+fmtT(s.end)+' · '+fmtDur(s.duration)+'</p>';
+  h+='<div class="card"><div class="big">'+Math.round(s.score)+'<small> Score</small></div><p class="mut">Estimated top '+peer(s.score)+'% among dedicated trainees</p>'+
+     '<div class="row"><span>Average rate</span><b>'+s.avgCPM+' CPM <span class="mut small">(best '+s.bestCPM+')</span></b></div>'+
+     '<div class="row"><span>Average depth</span><b>'+s.avgDepth.toFixed(1)+' cm</b></div>'+
+     '<div class="row"><span>Depth consistency</span><b>'+pct(s.depthCons)+'</b></div>'+
+     '<div class="row"><span>Hand Placement</span><b>'+pct(s.handAcc)+'</b></div>'+
+     '<div class="row"><span>Elbows Locked</span><b>'+pct(s.elbowAcc)+'</b></div>'+
+     '<div class="row"><span>Recoil</span><b>'+pct(s.recoilAcc)+'</b></div></div>';
+  h+='<div class="card"><h2>Timeline Charts</h2>'+
+     '<div class="mut small">Rate (CPM)</div>'+chart(f.map(x=>x.cpm),{min:0,max:140,color:'#0a84ff',band:[100,120],xl})+
+     '<div class="mut small">Depth (cm)</div>'+chart(f.map(x=>x.depth),{min:0,max:8,color:'#34c759',band:[5,6],xl})+
+     '<div class="mut small">Hand Placement (%)</div>'+chart(f.map(x=>x.hand*100),{min:0,max:100,color:'#ff9500',xl})+
+     '<div class="mut small">Elbow angle (°)</div>'+chart(f.map(x=>x.elbow),{min:120,max:180,color:'#af52de',band:[165,180],xl})+'</div>';
+  if(best&&worst) h+='<div class="card"><h2>Best &amp; Weakest Moments</h2><div class="row"><span class="good">Best moment</span><b>'+esc(mom(best))+'</b></div><div class="row"><span class="bad">Weakest moment</span><b>'+esc(mom(worst))+'</b></div></div>';
+  h+='<div class="card"><h2>Main Corrections</h2><p><b>'+esc(S.mistake[s.mistake]||'')+'</b></p><p class="mut">'+esc(S.tip[s.tip]||'')+'</p></div>';
+  h+='<div class="card"><h2>AI Session Summary</h2><div id="aiBox" class="ai mut">Generating personalized analysis…</div></div>';
+  h+='<div class="card"><h2>Calibration Used</h2><div class="row"><span>'+(s.calUsed?'Personalized depth scale':'Default depth scale')+'</span><b>'+(s.calUsed?'Yes':'No')+'</b></div></div>';
+  $app.innerHTML=h; fillSummary(s.id).then(()=>{ const b=document.getElementById('aiBox'); if(b) b.classList.remove('mut'); });
+}
+
+/* ---------- CALIBRATION HISTORY ---------- */
+function renderCal(){
+  const cs=cals();
+  let h='<button class="back" onclick="go(\'view=progress\')">‹ Progress</button><h1>Calibration History</h1>';
+  h+='<div class="card"><h2>Calibration Profile</h2><div class="row"><span>Personalized Depth Calibration</span><b>'+(cs.length?'Yes':'No')+'</b></div>'+
+     '<p class="mut small">Tap Calibrate on the Coach tab after 30 seconds of good compressions to personalize depth estimates.</p></div>';
+  h+='<div class="card"><h2>History</h2>';
+  if(!cs.length) h+='<p class="empty">No calibration records yet. Tap Calibrate on the Coach tab during a session.</p>';
+  cs.forEach(c=>{
+    h+='<div class="item"><div class="t">'+fmtDT(c.date)+'</div><div class="m">Baseline Depth '+Number(c.baseDepth).toFixed(1)+' cm · Baseline Amplitude '+Number(c.baseAmp).toFixed(3)+'</div>'+
+       '<div class="m">Rate '+c.cpm+' CPM · Depth '+Number(c.depth).toFixed(1)+' cm · Elbow '+c.elbow+'°</div></div>';
+  });
+  h+='</div>'; if(!storageOK) h+='<p class="empty small">Saving is unavailable in this view.</p>';
+  $app.innerHTML=h;
+}
+
+if(view==='detail') renderDetail(); else if(view==='calibration') renderCal(); else renderProgress();
+</script></body></html>
