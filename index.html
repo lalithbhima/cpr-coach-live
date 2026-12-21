@@ -5,43 +5,46 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>CPR Coach Live</title>
 <style>
-  :root { --bg:#0b0b0d; --card:#1c1c20; --red:#ff3b30; --ok:#34c759; --warn:#ff9f0a; --txt:#fff; --mut:#9a9aa0; }
+  :root { --red:#ff3b30; --txt:#fff; --mut:#d0d0d6; }
   * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--txt); font:15px -apple-system,Helvetica,Arial,sans-serif; }
-  #wrap { position:relative; width:100%; max-width:640px; margin:0 auto; }
-  video, canvas { width:100%; display:block; }
-  video { background:#000; }
-  canvas { position:absolute; left:0; top:0; height:100%; background:transparent; }
-  #hud { display:grid; grid-template-columns:1fr 1fr; gap:8px; padding:10px; }
-  .tile { background:var(--card); border-radius:12px; padding:10px 12px; }
-  .tile b { display:block; font-size:24px; }
-  .tile span { color:var(--mut); font-size:12px; }
-  #guide { margin:0 10px 8px; padding:12px; border-radius:12px; background:var(--card); font-weight:700; font-size:18px; }
-  button { margin:0 10px 8px; width:calc(100% - 20px); padding:14px; font-size:17px; font-weight:700; border:0; border-radius:12px; color:#fff; background:var(--red); }
-  #log { margin:0 10px 20px; padding:10px; border-radius:12px; background:#111; color:var(--mut); font:12px ui-monospace,Menlo,monospace; white-space:pre-wrap; min-height:60px; }
+  html, body { margin:0; height:100%; overflow:hidden; background:#000; color:var(--txt); font:15px -apple-system,Helvetica,Arial,sans-serif; }
+  #stage { position:fixed; left:0; top:0; right:0; bottom:0; background:#000; }
+  #v { position:absolute; left:0; top:0; width:2px; height:2px; opacity:0.01; pointer-events:none; }
+  #c { position:absolute; left:0; top:0; width:100%; height:100%; object-fit:cover; background:#000; }
+  .glass { background:rgba(28,28,32,.72); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); border-radius:14px; }
+  #live { position:absolute; top:10px; left:50%; transform:translateX(-50%); padding:6px 14px; font-weight:700; font-size:14px; }
+  #live i { display:inline-block; width:9px; height:9px; border-radius:50%; background:var(--red); margin-right:6px; }
+  #guide { position:absolute; left:10px; right:10px; bottom:168px; padding:12px 14px; font-weight:700; font-size:17px; text-align:center; }
+  #hud { position:absolute; left:10px; right:10px; bottom:66px; display:grid; grid-template-columns:repeat(4,1fr); gap:6px; }
+  .tile { padding:8px 4px; text-align:center; }
+  .tile b { display:block; font-size:20px; }
+  .tile span { color:var(--mut); font-size:10px; }
+  #go { position:absolute; left:10px; right:10px; bottom:10px; padding:14px; font-size:17px; font-weight:700; border:0; border-radius:14px; color:#fff; background:var(--red); }
+  #log { position:absolute; left:10px; top:44px; right:10px; max-height:46px; overflow:hidden; color:var(--mut); font:10px ui-monospace,Menlo,monospace; white-space:pre-wrap; text-shadow:0 0 3px #000; pointer-events:none; }
 </style>
 </head>
 <body>
-<div id="wrap">
+<div id="stage">
   <video id="v" playsinline muted autoplay></video>
   <canvas id="c"></canvas>
+  <div id="live" class="glass"><i></i>Live</div>
+  <div id="log">Waiting. Secure context: <span id="sec"></span></div>
+  <div id="guide" class="glass">Tap Start Camera, then point the back camera at the rescuer and patient from the side.</div>
+  <div id="hud">
+    <div class="tile glass"><b id="rate">0</b><span>Rate CPM<br>100–120</span></div>
+    <div class="tile glass"><b id="depth">0.0</b><span>Depth cm<br>5–6</span></div>
+    <div class="tile glass"><b id="count">0</b><span>Compressions</span></div>
+    <div class="tile glass"><b id="people">0</b><span>People</span></div>
+  </div>
+  <button id="go">Start Camera</button>
 </div>
-<div id="guide">Tap Start Camera, then point the camera at the rescuer and patient from the side.</div>
-<div id="hud">
-  <div class="tile"><b id="rate">0</b><span>Rate (CPM) · target 100–120</span></div>
-  <div class="tile"><b id="depth">0.0</b><span>Depth est. (cm) · target 5–6</span></div>
-  <div class="tile"><b id="count">0</b><span>Compressions</span></div>
-  <div class="tile"><b id="people">0</b><span>People detected</span></div>
-</div>
-<button id="go">Start Camera</button>
-<div id="log">Waiting. Secure context: <span id="sec"></span></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/pose-detection@2.1.3/dist/pose-detection.min.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const logEl = $('log');
-function log(m){ logEl.textContent = (new Date().toLocaleTimeString()+'  '+m+'\n'+logEl.textContent).slice(0,1500); }
+function log(m){ logEl.textContent = (new Date().toLocaleTimeString()+'  '+m+'\n'+logEl.textContent).slice(0,400); }
 $('sec').textContent = String(window.isSecureContext);
 window.addEventListener('error', e => log('JS error: '+e.message));
 window.addEventListener('unhandledrejection', e => log('Promise error: '+(e.reason&&e.reason.message||e.reason)));
@@ -80,6 +83,7 @@ async function start(){
       {modelType: poseDetection.movenet.modelType.MULTIPOSE_LIGHTNING, enableTracking:true});
     log('MoveNet ready. Detecting.');
     running=true; $('go').textContent='Stop'; $('go').disabled=false; $('go').onclick=stop;
+    render();
     $('guide').textContent='Position yourself so both people are visible from the side.';
     loop();
   }catch(e){
@@ -99,8 +103,17 @@ $('go').onclick=start;
 
 const ARM_EDGES=[[5,7],[7,9],[6,8],[8,10],[5,11],[6,12]];   // shoulder-elbow-wrist, shoulder-hip
 const MAIN=[5,6,7,8,9,10,11,12];                             // shoulders, elbows, wrists, hips
-function draw(poses, rescuerIdx){
-  const c=$('c'), g=c.getContext('2d'); g.clearRect(0,0,c.width,c.height);
+let lastPoses=[], lastIdx=-1;
+function draw(poses, idx){ lastPoses=poses; lastIdx=idx; }
+function render(){
+  if(!running) return;
+  const v=$('v'), c=$('c'), g=c.getContext('2d');
+  if(v.videoWidth && c.width!==v.videoWidth){ c.width=v.videoWidth; c.height=v.videoHeight; }
+  if(v.readyState>=2) g.drawImage(v,0,0,c.width,c.height);   // the real camera frame, drawn under the marks
+  drawOverlay(g, lastPoses, lastIdx);
+  requestAnimationFrame(render);
+}
+function drawOverlay(g, poses, rescuerIdx){
   if(rescuerIdx<0||!poses[rescuerIdx]) return;
   const blue='#0a84ff', green='#34c759', r=poses[rescuerIdx].keypoints;
   // blue skeleton on the rescuer only
