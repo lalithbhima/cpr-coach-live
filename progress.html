@@ -70,7 +70,7 @@ window.go=go;
 
 /* ---------- PROGRESS ---------- */
 function renderProgress(){
-  const ss=sessions(), cs=cals();
+  const ss=sessions();
   let h='<h1>Progress</h1><p class="sub">Scores, charts, and session history</p>';
   const recent=ss.slice(0,5), agg=recent.length? recent.reduce((a,s)=>a+s.score,0)/recent.length : 0;
   h+='<div class="card"><h2>CPR Progress Score</h2>';
@@ -93,11 +93,6 @@ function renderProgress(){
     const pts=ss.slice(0,12).reverse().map(s=>s.score);
     h+='<div class="card"><h2>Overall Score Across Sessions</h2>'+chart(pts,{min:0,max:100,color:'#ff3b30',xl:['oldest','latest']})+'</div>';
   }
-  const last=cs[0];
-  h+='<div class="card"><h2>Calibration Profile</h2>'+
-     '<div class="row"><span>Personalized Depth Calibration</span><b>'+(cs.length?'Yes':'No')+'</b></div>'+
-     (last?'<div class="row"><span class="mut">Last calibrated</span><b>'+fmtDT(last.date)+'</b></div>':'')+
-     '<button class="btn light" onclick="go(\'view=calibration\')">View Calibration History</button></div>';
   h+='<div class="card"><h2>Saved Practice Sessions</h2>';
   if(!ss.length) h+='<p class="empty">No saved sessions yet. Start and stop a live coaching session to record one.</p>';
   ss.forEach(s=>{
@@ -188,7 +183,7 @@ function renderDetail(){
 /* ---------- CALIBRATION HISTORY ---------- */
 function renderCal(){
   const cs=cals();
-  let h='<button class="back" onclick="go(\'view=progress\')">‹ Progress</button><h1>Calibration History</h1>';
+  let h='<h1>Calibration History</h1>';
   h+='<div class="card"><h2>Calibration Profile</h2><div class="row"><span>Personalized Depth Calibration</span><b>'+(cs.length?'Yes':'No')+'</b></div>'+
      '<p class="mut small">Tap Calibrate on the Coach tab after 30 seconds of good compressions to personalize depth estimates.</p></div>';
   h+='<div class="card"><h2>History</h2>';
