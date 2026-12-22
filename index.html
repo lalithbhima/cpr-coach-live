@@ -45,6 +45,11 @@
   body.full #cam { position:absolute; inset:0; margin:0; border-radius:0; aspect-ratio:auto; max-height:none; height:100%; }
   body.full .card, body.full #disc, body.full .mh, body.full #grid, body.full #log { display:none; }
   body.full #fs { display:block; }
+  /* camera-only mode (?mode=cam): just the live camera + Start button; the app shows the rest natively */
+  body.camonly { background:#000; }
+  body.camonly .card, body.camonly #rst, body.camonly .mh, body.camonly #grid, body.camonly #disc, body.camonly #log { display:none; }
+  body.camonly #page { padding:0; } body.camonly #cam { border-radius:0; margin:0 0 8px; max-height:none; }
+  body.camonly #go { flex:1.4; } body.camonly #cal { flex:1; }
   #fs { display:none; position:absolute; inset:0; pointer-events:none; }
   .glass { background:rgba(50,50,54,.62); -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px); border-radius:22px; color:#fff; }
   .gc { position:absolute; top:max(12px,env(safe-area-inset-top)); width:44px; height:44px; border-radius:50%; padding:0; background:rgba(60,60,67,.62); -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px); color:#fff; font-size:20px; font-weight:600; pointer-events:auto; display:flex; align-items:center; justify-content:center; }
@@ -124,6 +129,7 @@ const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
 if (Q.get('close')) { document.body.className=''; document.body.style.background='#000'; document.body.innerHTML='<p style="color:#fff;padding:40px;font:18px -apple-system,sans-serif">Closing&hellip;</p>'; throw new Error('closing'); }
 if (Q.get('mode') === 'full') document.body.classList.add('full');
+if (Q.get('mode') === 'cam') document.body.classList.add('camonly');
 new MutationObserver(()=>{ $('fgt').textContent=$('guide').textContent; }).observe($('guide'),{childList:true,characterData:true,subtree:true});
 const logEl = $('log');
 function log(m){ logEl.textContent = (new Date().toLocaleTimeString()+'  '+m+'\n'+logEl.textContent).slice(0,500); }
@@ -221,8 +227,19 @@ function saveCalibration(){
     cpm:m.rate, depth:+m.depth.toFixed(2), elbow:Math.round(snap.elbow||0), pressure:amps.length?+(amps.map(a=>a*ARM_CM).filter(d=>d>=G.depthBelow&&d<=G.depthAbove).length/amps.length).toFixed(2):0});
   if(all.length>30) all.length=30; lsSet(CKEY,all);
   if(rec){ rec.calUsed=true; rec.calDepth=m.depth; rec.calAmp=median(amps)||0; }
+  calArm=median(amps)||0; calSeq++;
 }
-function post(o){ try{ if(window.AppInventor && AppInventor.setWebViewString) AppInventor.setWebViewString(JSON.stringify(o)); }catch(e){} }
+let calSeq=0, calArm=0;
+function post(o){   // plain text for the app's blocks:
+  // status~rate~depth~elbow~hands~recoil~quality~pressure~count~guidance~confidence~arm~calSeq
+  try{
+    const g=id=>String((($(id)||{}).textContent)||'').replace(/~/g,'-').replace(/\s+/g,' ').trim();
+    const n=id=>{ const m=g(id).match(/-?\d+(\.\d+)?/); return m?m[0]:'0'; };
+    const s=[(o&&o.status)||'', n('rate'), n('depth'), n('elbow'), g('hands'), g('recoil'), g('mq'), n('mp'), n('fc'), g('guide'),
+             n('conf'), calArm.toFixed(3), calSeq].join('~');
+    if(window.AppInventor && AppInventor.setWebViewString) AppInventor.setWebViewString(s);
+  }catch(e){}
+}
 
 /* ---------- camera + models ---------- */
 async function start(){
