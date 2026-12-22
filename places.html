@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>CPR Coach map</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+  html, body { margin:0; height:100%; background:#f2f2f7; font-family:-apple-system, system-ui, sans-serif; }
+  #map { position:fixed; inset:0; }
+  #msg { position:fixed; left:8px; right:8px; bottom:8px; z-index:999; background:rgba(255,255,255,.94);
+         border-radius:10px; padding:8px 12px; font-size:13px; color:#333; box-shadow:0 1px 4px rgba(0,0,0,.25); }
+  .pin { width:18px; height:18px; border-radius:50%; background:#e74c3c; border:3px solid #fff; box-shadow:0 1px 4px rgba(0,0,0,.5); }
+  .pin.near { background:#c0392b; width:24px; height:24px; }
+  .me { width:16px; height:16px; border-radius:50%; background:#0a84ff; border:3px solid #fff; box-shadow:0 0 0 6px rgba(10,132,255,.25); }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="msg">Loading map…</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+(function () {
+  // This page only draws a live OpenStreetMap map around the phone's location.
+  // It holds no keys and sends nothing anywhere except the public map and search servers.
+  var Q = new URLSearchParams(location.search);
+  var kind = Q.get('kind') === 'aed' ? 'aed' : 'hospital';
+  var lat = parseFloat(Q.get('lat')), lon = parseFloat(Q.get('lon'));
+  var sel = (Q.get('sel') || '').split(',').map(parseFloat);
+  var selName = Q.get('name') || '';
+  var msg = document.getElementById('msg');
+  var tag = kind === 'aed' ? '[emergency=defibrillator]' : '[amenity=hospital]';
+  var label = kind === 'aed' ? 'AED' : 'Hospital';
+  var MIRRORS = ['https://overpass.openstreetmap.fr/api/interpreter',
+                 'https://overpass.kumi.systems/api/interpreter',
+                 'https://overpass-api.de/api/interpreter'];
+
+  if (isNaN(lat) || isNaN(lon)) { msg.textContent = 'Waiting for your location…'; return; }
+
+  var map = L.map('map', { zoomControl: true }).setView([lat, lon], kind === 'aed' ? 15 : 13);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, attribution: '&copy; OpenStreetMap contributors'
+  }).addTo(map);
+  L.marker([lat, lon], { icon: L.divIcon({ className: '', html: '<div class="me"></div>', iconSize: [22, 22] }) })
+    .addTo(map).bindPopup('You are here');
+
+  function km(a, b, c, d) {
+    var R = 6371, p = Math.PI / 180;
+    var x = Math.sin((c - a) * p / 2) ** 2 + Math.cos(a * p) * Math.cos(c * p) * Math.sin((d - b) * p / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(x));
+  }
+
+  function ask(i, radius) {
+    if (i >= MIRRORS.length) return Promise.reject(new Error('no map server answered'));
+    var q = '[out:json][timeout:25];(node' + tag + '(around:' + radius + ',' + lat + ',' + lon +
+            ');way' + tag + '(around:' + radius + ',' + lat + ',' + lon + '););out center 200;';
+    var ctl = new AbortController(), t = setTimeout(function () { ctl.abort(); }, 12000);
+    return fetch(MIRRORS[i] + '?data=' + encodeURIComponent(q), { signal: ctl.signal })
+      .then(function (r) { clearTimeout(t); return r.json(); })
+      .then(function (d) { if (!d.elements) throw 0; return d.elements; })
+      .catch(function () { clearTimeout(t); return ask(i + 1, radius); });
+  }
+
+  function draw(els) {
+    var pts = [];
+    els.forEach(function (e) {
+      var la = e.lat != null ? e.lat : (e.center && e.center.lat), lo = e.lon != null ? e.lon : (e.center && e.center.lon);
+      if (la == null || lo == null) return;
+      var tg = e.tags || {};
+      pts.push({ la: la, lo: lo, name: tg.name || tg['defibrillator:location'] || label, d: km(lat, lon, la, lo) });
+    });
+    pts.sort(function (a, b) { return a.d - b.d; });
+    pts.forEach(function (p, i) {
+      L.marker([p.la, p.lo], { icon: L.divIcon({ className: '', html: '<div class="pin' + (i === 0 ? ' near' : '') + '"></div>', iconSize: [24, 24] }) })
+        .addTo(map).bindPopup('<b>' + p.name.replace(/</g, '&lt;') + '</b><br>' + p.d.toFixed(1) + ' km');
+    });
+    return pts;
+  }
+
+  function show(pts) {
+    if (pts.length) {
+      msg.textContent = 'Nearest: ' + pts[0].name + ' · ' + pts[0].d.toFixed(1) + ' km';
+      if (!(sel.length === 2 && !isNaN(sel[0]))) {
+        map.fitBounds(L.latLngBounds([[lat, lon], [pts[0].la, pts[0].lo]]).pad(0.3), { maxZoom: 16 });
+      }
+    } else msg.textContent = 'No ' + label.toLowerCase() + 's found nearby.';
+  }
+
+  if (sel.length === 2 && !isNaN(sel[0])) {
+    map.setView(sel, 16);
+    L.popup().setLatLng(sel).setContent('<b>' + (selName || label).replace(/</g, '&lt;') + '</b>').openOn(map);
+  }
+
+  ask(0, kind === 'aed' ? 3000 : 10000)
+    .then(function (els) { var p = draw(els); if (p.length) return p; return ask(0, 50000).then(draw); })
+    .then(show)
+    .catch(function () { msg.textContent = 'Map servers are busy. Reopen this screen to try again.'; });
+})();
+</script>
+</body>
+</html>
