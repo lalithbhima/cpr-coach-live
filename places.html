@@ -77,6 +77,18 @@
     return pts;
   }
 
+  // Hand the same results to the app (plain text, one entry per "~"): "ok~<sortkey>|<name>|<lat>|<lon>~..."
+  function send(pts, ok) {
+    var t;
+    if (!ok) t = 'error';
+    else if (!pts.length) t = 'none';
+    else t = 'ok~' + pts.map(function (p) {
+      var nm = String(p.name).replace(/[|~\n\r]/g, ' ').slice(0, 60);
+      return (10000000 + Math.round(p.d * 10)) + '|' + nm + '|' + p.la + '|' + p.lo;
+    }).join('~');
+    try { if (window.AppInventor && AppInventor.setWebViewString) AppInventor.setWebViewString(t); } catch (e) {}
+  }
+
   function show(pts) {
     if (pts.length) {
       msg.textContent = 'Nearest: ' + pts[0].name + ' · ' + pts[0].d.toFixed(1) + ' km';
@@ -93,8 +105,8 @@
 
   ask(0, kind === 'aed' ? 3000 : 10000)
     .then(function (els) { var p = draw(els); if (p.length) return p; return ask(0, 50000).then(draw); })
-    .then(show)
-    .catch(function () { msg.textContent = 'Map servers are busy. Reopen this screen to try again.'; });
+    .then(function (pts) { show(pts); send(pts, true); })
+    .catch(function () { msg.textContent = 'Map servers are busy. Reopen this screen to try again.'; send([], false); });
 })();
 </script>
 </body>
