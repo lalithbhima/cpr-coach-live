@@ -380,7 +380,22 @@ function drawOverlay(g, poses, idx){
 }
 
 /* ---------- measurement (rescuer wrists, scaled by visible arm length) ---------- */
+const okHist=[];                                   // per frame: were both shoulder-elbow-wrist chains of an arm seen clearly?
 function analyse(poses){
+  const r=analyseRaw(poses), t=performance.now()/1000;
+  okHist.push({t, ok:!!snap.armsOK}); while(okHist.length && t-okHist[0].t>5) okHist.shift();
+  return r;
+}
+function armsReliable(){                           // coach only speaks once the arms were seen clearly for most of the last 1.5 s
+  const t=performance.now()/1000, w=okHist.filter(f=>t-f.t<=1.5);
+  return w.length>=8 && w.filter(f=>f.ok).length/w.length>=0.8;
+}
+function armsLostFor(sec){                         // true when no clear arm frame at all in the last <sec> seconds
+  const t=performance.now()/1000, w=okHist.filter(f=>t-f.t<=sec);
+  return w.length>=8 && !w.some(f=>f.ok);
+}
+function analyseRaw(poses){
+  snap.armsOK=false; snap.handsApart=false; snap.placement='unknown'; snap.patient=false; snap.onChest=true; snap.elbow=0;   // never keep last frame's values
   if(!poses.length) return -1;
   let best=0, bestScore=-1;
   poses.forEach((p,i)=>{ const w=(p.keypoints[9].score+p.keypoints[10].score)/2; if(w>bestScore){bestScore=w;best=i;} });
@@ -390,6 +405,7 @@ function analyse(poses){
   if(!chains.length){ snap.elbow=0; return best; }
   const armPx=chains.reduce((s,c)=>s+Math.hypot(k[c[0]].x-k[c[1]].x,k[c[0]].y-k[c[1]].y)+Math.hypot(k[c[1]].x-k[c[2]].x,k[c[1]].y-k[c[2]].y),0)/chains.length;
   if(armPx<20) return best;
+  snap.armsOK=true;
   snap.elbow=Math.min(...chains.map(c=>{ const a={x:k[c[0]].x-k[c[1]].x,y:k[c[0]].y-k[c[1]].y}, b={x:k[c[2]].x-k[c[1]].x,y:k[c[2]].y-k[c[1]].y};
     const d=(a.x*b.x+a.y*b.y)/((Math.hypot(a.x,a.y)*Math.hypot(b.x,b.y))||1); return Math.acos(Math.max(-1,Math.min(1,d)))*180/Math.PI; }));
   snap.handsApart = ok(k[9])&&ok(k[10]) && Math.hypot(k[9].x-k[10].x,k[9].y-k[10].y) > armPx*0.35;
@@ -454,7 +470,10 @@ function issue(id, key, repeatKey, firstMet, repeatMet, compress){
 }
 function placementKey(){ return snap.placement==='left'?'hands_left': snap.placement==='right'?'hands_right':'move_hands_center'; }
 function coachStep(m){
-  if(snap.vis<0.20) return issue('camera','adjust_camera','adjust_camera',true,true,false);
+  if(!armsReliable()){                                            // not seen clearly enough yet: say nothing wrong, only ask for the camera if the view stays bad
+    if(snap.vis<0.20 || armsLostFor(4)) return issue('camera','adjust_camera','adjust_camera',true,true,false);
+    return null;
+  }
   const now=performance.now()/1000;
   if(setup.step!=='done'){
     if(!setup.startedAt) setup.startedAt=now; const el=now-setup.startedAt;
@@ -522,7 +541,7 @@ function updateUI(){
 }
 
 /* ---------- STREAM mode: raw points out, cue keys in ---------- */
-let frameBuf=[], lastFlush=0, flushBusy=false, lastCueN=null;
+let frameBuf=[], lastFlush=0, flushBusy=false, lastCueN=null, lastBlockCue=0;
 const r1=v=>Math.round(v*10)/10, r2=v=>Math.round(v*100)/100;
 function pickBest(poses){
   if(!poses.length) return -1;
@@ -553,7 +572,7 @@ async function pollCue(){
     const o=await (await fetch(FB+'/live/cue.json',{cache:'no-store'})).json();
     if(!o||o.n===undefined) return;
     if(lastCueN===null){ lastCueN=o.n; return; }          // ignore the cue left over from an earlier session
-    if(o.n!==lastCueN){ lastCueN=o.n; speak(o.k, o.k==='adjust_camera'); }
+    if(o.n!==lastCueN){ lastCueN=o.n; lastBlockCue=Date.now(); speak(o.k, o.k==='adjust_camera'); }
   }catch(e){}
 }
 if(STREAM){ setInterval(flushFrames,450); setInterval(pollCue,450); }
@@ -565,18 +584,16 @@ async function loop(){
       const poses = await detector.estimatePoses(v, {flipHorizontal:false});
       $('fp').textContent=Math.max(poses.length, yoloBoxes.length);
       lastPoses=poses;
-      if(STREAM){ lastIdx=pickBest(poses); pushFrame(); }
-      else {
-        lastIdx=analyse(poses);
-        const m=metrics(); updateUI(); recSample(m);
-        const key=coachStep(m);
-        if(key){ lastCueAt=performance.now(); speak(key, key.startsWith('setup_')||key==='adjust_camera'); }
-      }
+      lastIdx=analyse(poses);
+      if(STREAM) pushFrame();                       // raw points go to Firebase for the App Inventor blocks
+      const m=metrics(); updateUI(); recSample(m);
+      const key=coachStep(m);                       // the page also speaks the iOS coaching phrases itself, so the voice never depends on the link
+      if(key && !(STREAM && Date.now()-lastBlockCue<10000)){ lastCueAt=performance.now(); speak(key, key.startsWith('setup_')||key==='adjust_camera'); }
     }catch(e){ log('Frame error: '+e.message); }
     await new Promise(r=>requestAnimationFrame(r));
   }
 }
-setInterval(()=>{ if(running && peaks.length && performance.now()/1000-peaks[peaks.length-1]>4 && performance.now()-lastCueAt>6000){
+setInterval(()=>{ if(running && armsReliable() && peaks.length && performance.now()/1000-peaks[peaks.length-1]>4 && performance.now()-lastCueAt>6000){
   lastCueAt=performance.now(); speak('keep_compressing',false); } },1000);   // pause watchdog: minimize interruptions
 </script>
 </body>
