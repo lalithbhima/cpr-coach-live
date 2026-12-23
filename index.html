@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>CPR Coach Live</title>
 <style>
+  body.camonly #cal{display:none !important;}
   :root { --bg:#FAF2F5; --card:#fff; --red:#ff3b30; --txt:#1c1c1e; --mut:#8e8e93; --blue:#0a84ff; --green:#34c759; }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html, body { margin:0; background:var(--bg); color:var(--txt); font:15px -apple-system,Helvetica,Arial,sans-serif; }
@@ -133,6 +134,10 @@ const Q = new URLSearchParams(location.search);
 if (Q.get('close')) { document.body.className=''; document.body.style.background='#000'; document.body.innerHTML='<p style="color:#fff;padding:40px;font:18px -apple-system,sans-serif">Closing&hellip;</p>'; throw new Error('closing'); }
 if (Q.get('mode') === 'full') document.body.classList.add('full');
 if (Q.get('mode') === 'cam') document.body.classList.add('camonly');
+/* STREAM mode (inside the app): this page only runs the camera and the body-point detectors and streams the raw points to
+   Firebase. All the maths, scoring, coaching cues and saving happen in the App Inventor blocks. */
+const STREAM = Q.get('mode') === 'cam';
+const FB = 'https://cpr-coach-appathon-default-rtdb.firebaseio.com';
 new MutationObserver(()=>{ $('fgt').textContent=$('guide').textContent; }).observe($('guide'),{childList:true,characterData:true,subtree:true});
 const logEl = $('log');
 function log(m){ logEl.textContent = (new Date().toLocaleTimeString()+'  '+m+'\n'+logEl.textContent).slice(0,500); }
@@ -268,7 +273,7 @@ async function start(){
       {modelType: poseDetection.movenet.modelType.MULTIPOSE_LIGHTNING, enableTracking:true});
     log('MoveNet ready. Detecting.');
     loadYolo();
-    resetEngine(); running=true; recStart(); $('go').textContent='Stop Coaching'; $('go').classList.add('stop'); $('go').disabled=false; $('go').onclick=stop;
+    resetEngine(); running=true; recStart(); frameBuf=[]; lastCueN=null; $('go').textContent='Stop Coaching'; $('go').classList.add('stop'); $('go').disabled=false; $('go').onclick=stop;
     $('guide').textContent='Position yourself so both people are visible from the side.';
     render(); loop();
   }catch(e){
@@ -283,6 +288,7 @@ function stop(){
   $('go').textContent='Start Coaching'; $('go').classList.remove('stop'); $('go').onclick=start;
   $('pLive').textContent='Standby'; $('pLive').classList.remove('live'); document.body.classList.remove('live'); $('flive').textContent='Standby'; $('idle').style.display='';
   post({status:'stopped', count});
+  if(STREAM){ frameBuf=[]; lastCueN=null; try{ fetch(FB+'/live/state.json',{method:'PUT',body:JSON.stringify('stopped')}); }catch(e){} }
 }
 $('go').onclick=start;
 $('fx').onclick=()=>{ try{ if(running) stop(); }catch(e){} location.href=location.pathname+'?close=1'; };
@@ -515,16 +521,57 @@ function updateUI(){
   post({status:'running', rate:m.rate, depth:Number(m.depth.toFixed(1)), count});
 }
 
+/* ---------- STREAM mode: raw points out, cue keys in ---------- */
+let frameBuf=[], lastFlush=0, flushBusy=false, lastCueN=null;
+const r1=v=>Math.round(v*10)/10, r2=v=>Math.round(v*100)/100;
+function pickBest(poses){
+  if(!poses.length) return -1;
+  let best=0, bs=-1;
+  poses.forEach((p,i)=>{ const w=(p.keypoints[9].score+p.keypoints[10].score)/2; if(w>bs){bs=w;best=i;} });
+  return best;
+}
+function pushFrame(){
+  if(lastIdx<0||!lastPoses[lastIdx]) return;
+  const k=lastPoses[lastIdx].keypoints, now=Date.now();
+  const tg=target?(r1(target.cx)+';'+r1(target.cy)+';'+r1(target.size)):'0;0;0';
+  // seq ~ timestamp(ms) ~ model flags ~ x list ~ y list ~ confidence list ~ chest box ~ box source ~ text
+  frameBuf.push([now, now, 1, yoloSess?1:0, 1, 0,
+    k.map(q=>r1(q.x)).join(';'), k.map(q=>r1(q.y)).join(';'), k.map(q=>r2(q.score)).join(';'),
+    tg, target?target.source:'none', 'ok'].join('~'));
+  while(frameBuf.length>18) frameBuf.shift();
+}
+async function flushFrames(){
+  if(!running||flushBusy||!frameBuf.length) return;
+  flushBusy=true;
+  try{ await fetch(FB+'/live/state.json',{method:'PUT',body:JSON.stringify(frameBuf.join('|'))}); }
+  catch(e){ log('Stream error: '+(e.message||e)); }
+  flushBusy=false;
+}
+async function pollCue(){
+  if(!STREAM||!running) return;
+  try{
+    const o=await (await fetch(FB+'/live/cue.json',{cache:'no-store'})).json();
+    if(!o||o.n===undefined) return;
+    if(lastCueN===null){ lastCueN=o.n; return; }          // ignore the cue left over from an earlier session
+    if(o.n!==lastCueN){ lastCueN=o.n; speak(o.k, o.k==='adjust_camera'); }
+  }catch(e){}
+}
+if(STREAM){ setInterval(flushFrames,450); setInterval(pollCue,450); }
+
 async function loop(){
   const v=$('v');
   while(running){
     try{
       const poses = await detector.estimatePoses(v, {flipHorizontal:false});
       $('fp').textContent=Math.max(poses.length, yoloBoxes.length);
-      lastPoses=poses; lastIdx=analyse(poses);
-      const m=metrics(); updateUI(); recSample(m);
-      const key=coachStep(m);
-      if(key){ lastCueAt=performance.now(); speak(key, key.startsWith('setup_')||key==='adjust_camera'); }
+      lastPoses=poses;
+      if(STREAM){ lastIdx=pickBest(poses); pushFrame(); }
+      else {
+        lastIdx=analyse(poses);
+        const m=metrics(); updateUI(); recSample(m);
+        const key=coachStep(m);
+        if(key){ lastCueAt=performance.now(); speak(key, key.startsWith('setup_')||key==='adjust_camera'); }
+      }
     }catch(e){ log('Frame error: '+e.message); }
     await new Promise(r=>requestAnimationFrame(r));
   }
