@@ -334,14 +334,17 @@ async function runYolo(){
 }
 setInterval(runYolo, 250);
 const MAIN=[5,6,7,8,9,10,11,12], ARM_EDGES=[[5,7],[7,9],[6,8],[8,10],[5,11],[6,12]];
-function yoloPatient(r){
+function yoloPatient(r, wy){
   const ok=k=>k&&k.score>0.3, pts=MAIN.map(i=>r[i]).filter(ok);
   if(!pts.length||!yoloBoxes.length) return null;
   const rc={x:pts.reduce((a,k)=>a+k.x,0)/pts.length, y:pts.reduce((a,k)=>a+k.y,0)/pts.length};
   let ri=-1, bc=-1;
   yoloBoxes.forEach((b,i)=>{ if(rc.x>=b.x&&rc.x<=b.x+b.w&&rc.y>=b.y&&rc.y<=b.y+b.h&&b.c>bc){bc=b.c;ri=i;} });
   const others=yoloBoxes.filter((b,i)=>i!==ri);
-  return others.length ? others.sort((a,b)=>b.w*b.h-a.w*a.h)[0] : null;
+  if(!others.length) return null;
+  let pool=others;                                                   // the patient lies below the rescuer's wrists in the picture
+  if(wy!==null && wy!==undefined){ const below=others.filter(b=>b.y+b.h*0.5>wy); if(below.length) pool=below; }
+  return pool.sort((a,b)=>(b.w*b.h*b.c)-(a.w*a.h*a.c))[0];
 }
 
 /* ---------- drawing: camera frame, blue rescuer joints, green chest box ---------- */
@@ -363,13 +366,16 @@ function drawOverlay(g, poses, idx){
   MAIN.forEach(i=>{ const k=r[i]; if(ok(k)){ g.beginPath(); g.arc(k.x,k.y,7,0,7); g.fill(); } });
   const rsw=(ok(r[5])&&ok(r[6]))?Math.hypot(r[5].x-r[6].x,r[5].y-r[6].y):0;
   let cx=null, cy=null, size=0, source='hands';
-  const pat=poses.find((p,i)=>i!==idx);
-  if(pat){ const k=pat.keypoints;
-    if(ok(k[5])&&ok(k[6])){ const sh=mid(k[5],k[6]);
-      if(ok(k[11])&&ok(k[12])){ const hp=mid(k[11],k[12]); cx=sh.x+(hp.x-sh.x)*0.3; cy=sh.y+(hp.y-sh.y)*0.3; } else { cx=sh.x; cy=sh.y; }
-      size=Math.max(Math.hypot(k[5].x-k[6].x,k[5].y-k[6].y), rsw*0.8, 60); source='patient'; } }
-  if(cx===null){ const yb=yoloPatient(r);
-    if(yb){ const lying=yb.w>yb.h*1.1; cx=yb.x+yb.w*0.5; cy=yb.y+yb.h*(lying?0.45:0.3); size=Math.max(rsw*0.8, Math.min(yb.w,yb.h)*0.7, 60); source='patient'; } }
+  const wrs=[r[9],r[10]].filter(k=>k&&k.score>=0.15), wy=wrs.length? wrs.reduce((a,k)=>a+k.y,0)/wrs.length : null;   // rescuer wrist height
+  const yb=yoloPatient(r, wy);                                       // YOLOv11 person box that is not the rescuer, preferably below the wrists
+  if(yb){ const lying=yb.w>yb.h*1.1; cx=yb.x+yb.w*0.5; cy=yb.y+yb.h*(lying?0.45:0.3); size=Math.max(rsw*0.8, Math.min(yb.w,yb.h)*0.7, 60); source='patient';
+    if(wy!==null) cy=Math.max(cy, wy+size*0.2); }                    // chest box always sits below the wrists
+  if(cx===null){ const pat=poses.find((p,i)=>i!==idx);               // fallback: a second MoveNet body
+    if(pat){ const k=pat.keypoints;
+      if(ok(k[5])&&ok(k[6])){ const sh=mid(k[5],k[6]);
+        if(ok(k[11])&&ok(k[12])){ const hp=mid(k[11],k[12]); cx=sh.x+(hp.x-sh.x)*0.3; cy=sh.y+(hp.y-sh.y)*0.3; } else { cx=sh.x; cy=sh.y; }
+        size=Math.max(Math.hypot(k[5].x-k[6].x,k[5].y-k[6].y), rsw*0.8, 60); source='patient';
+        if(wy!==null) cy=Math.max(cy, wy+size*0.2); } } }
   if(cx===null && ok(r[9]) && ok(r[10])){ const w=mid(r[9],r[10]); cx=w.x; cy=w.y; size=Math.max(rsw*0.7,60); }
   if(cx!==null){
     target={cx,cy,size,source};
