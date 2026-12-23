@@ -27,7 +27,14 @@
   var kind = Q.get('kind') === 'aed' ? 'aed' : 'hospital';
   var lat = parseFloat(Q.get('lat')), lon = parseFloat(Q.get('lon'));
   var sel = (Q.get('sel') || '').split(',').map(parseFloat);
-  var selName = Q.get('name') || '';
+  // The phone may encode the name twice, so a space can arrive as "%20" instead of " ". Decode until no %XX is left.
+  function plain(t) {
+    for (var i = 0; i < 4 && /%[0-9a-fA-F]{2}/.test(t); i++) {
+      try { var d = decodeURIComponent(t); if (d === t) break; t = d; } catch (e) { break; }
+    }
+    return t;
+  }
+  var selName = plain(Q.get('name') || '');
   var msg = document.getElementById('msg');
   var tag = kind === 'aed' ? '[emergency=defibrillator]' : '[amenity=hospital]';
   var label = kind === 'aed' ? 'AED' : 'Hospital';
@@ -67,7 +74,7 @@
       var la = e.lat != null ? e.lat : (e.center && e.center.lat), lo = e.lon != null ? e.lon : (e.center && e.center.lon);
       if (la == null || lo == null) return;
       var tg = e.tags || {};
-      pts.push({ la: la, lo: lo, name: tg.name || tg['defibrillator:location'] || label, d: km(lat, lon, la, lo) });
+      pts.push({ la: la, lo: lo, name: plain(tg.name || tg['defibrillator:location'] || label), d: km(lat, lon, la, lo) });
     });
     pts.sort(function (a, b) { return a.d - b.d; });
     pts.forEach(function (p, i) {
