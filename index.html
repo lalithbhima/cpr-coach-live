@@ -163,10 +163,15 @@ const TEXT = {
   keep_compressing:'Keep compressing.', hands_left:'Move hands left until the center of the chest is reached.',
   hands_right:'Move hands right until the center of the chest is reached.', coaching_started:'Coaching started.'
 };
+/* coaching phrases are recorded per language (audio/<code>/<key>.m4a); the app passes ?lang=<code>, English is the fallback */
+const AUDIO_LANGS = new Set(['ar', 'bg', 'ca', 'cs', 'da', 'de', 'el', 'es', 'fi', 'fr', 'he', 'hi', 'hr', 'hu', 'id', 'it', 'ja', 'ko', 'ms', 'nl', 'no', 'pl', 'pt', 'pt-BR', 'ro', 'ru', 'sk', 'sv', 'ta', 'th', 'tr', 'uk', 'vi', 'zh-Hans', 'zh-Hant']);
+const LANG = new URLSearchParams(location.search).get('lang') || 'en';
+const audioPath = key => (AUDIO_LANGS.has(LANG) ? 'audio/'+LANG+'/' : 'audio/') + key + '.m4a?v=1';
 let voiceOk = true, audioEl = null, speakingUntil = 0, lastKey = '', lastAt = 0;
 function setupAudio(){
   try{ if(navigator.audioSession) navigator.audioSession.type = 'playback'; }catch(e){}   // play even when the silent switch is on
-  if(!audioEl){ audioEl = new Audio(); audioEl.preload='auto'; audioEl.playsInline = true; }
+  if(!audioEl){ audioEl = new Audio(); audioEl.preload='auto'; audioEl.playsInline = true;
+    audioEl.onerror = ()=>{ if(audioEl.src.indexOf('/audio/'+LANG+'/')>=0){ audioEl.src = audioEl.src.replace('/audio/'+LANG+'/','/audio/'); audioEl.play().catch(()=>{}); } }; }
 }
 function speak(key, urgent){
   const msg = TEXT[key] || '';
@@ -176,7 +181,7 @@ function speak(key, urgent){
   if(!voiceOk || !audioEl) return;
   if(now < speakingUntil && !urgent) return;                    // never cut off the current phrase
   try{
-    audioEl.src = 'audio/'+key+'.m4a?v=1'; audioEl.currentTime = 0;
+    audioEl.src = audioPath(key); audioEl.currentTime = 0;
     const p = audioEl.play(); if(p && p.catch) p.catch(e=>{ log('Audio blocked: '+(e.name||e)); });
     speakingUntil = now + 1000 + msg.length*62; lastKey = key; lastAt = now;
   }catch(e){ log('Audio error: '+e.message); }
@@ -252,7 +257,7 @@ function post(o){   // plain text for the app's blocks:
 /* ---------- camera + models ---------- */
 async function start(){
   setupAudio();
-  try{ audioEl.src='audio/coaching_started.m4a?v=1'; const p=audioEl.play(); if(p&&p.catch) p.catch(e=>log('Audio blocked: '+(e.name||e))); }catch(e){}
+  try{ audioEl.src=audioPath('coaching_started'); const p=audioEl.play(); if(p&&p.catch) p.catch(e=>log('Audio blocked: '+(e.name||e))); }catch(e){}
   $('go').disabled = true;
   try{
     if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('Camera API not available in this view (needs HTTPS and camera access).');
